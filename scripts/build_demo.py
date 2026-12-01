@@ -68,15 +68,19 @@ def main() -> int:
     data = {
         "graph_counts": load_json(ROOT / "graph_counts.json"),
         "runs": [
-            {"name": "Public, final run (submitted)", "code": "f7100e4",
+            {"name": "Public, final run (submitted)", "code": "ffa687e",
              **summary(r / "score_public.json", ROOT / "metrics.json")},
+            {"name": "Public, previous submission (before hybrid retrieval)", "code": "f7100e4",
+             **summary(r / "score_public_f7100e4.json", r / "metrics_f7100e4.json")},
             {"name": "Public, previous final run (45 s LLM timeout)", "code": "50825c5",
              **summary(r / "score_public_a5ebfdc.json", r / "metrics_a5ebfdc.json")},
             {"name": "Public, fast-period run", "code": "06930bd",
              **summary(r / "score_public_06930bd.json", r / "metrics_06930bd.json")},
             {"name": "Public, repeatability run A", "code": "c0c43ec", **summary(r / "score_run_A.json", answers=r / "run_A_public.jsonl")},
             {"name": "Public, repeatability run B", "code": "c0c43ec", **summary(r / "score_run_B.json", answers=r / "run_B_public.jsonl")},
-            {"name": "Held-out, frozen code (39 questions, answers computed by code)", "code": "e890a5f",
+            {"name": "Held-out, submitted code (39 questions, answers computed by code)", "code": "ffa687e",
+             **summary(r / "score_heldout_ffa687e.json", answers=r / "heldout_ffa687e.jsonl")},
+            {"name": "Held-out, previous submission code (39 questions, answers computed by code)", "code": "e890a5f",
              **summary(r / "score_heldout_e890a5f.json", answers=r / "heldout_e890a5f.jsonl")},
             {"name": "Held-out, earlier code (39 questions, answers computed by code)", "code": "c0c43ec",
              **summary(r / "score_heldout.json", answers=r / "answers_heldout.jsonl")},
@@ -91,8 +95,8 @@ def main() -> int:
                                for q in (load_json(r / "compare_A_B.json") or {}).get("questions", [])],
         "answers": answers_with_gold(ROOT / "answers_public.jsonl", ROOT / "data/questions/questions_public.jsonl",
                                      r / "score_public.json", "public")
-        + answers_with_gold(r / "heldout_e890a5f.jsonl", ROOT / "data/questions/questions_heldout.jsonl",
-                            r / "score_heldout_e890a5f.json", "held-out")
+        + answers_with_gold(r / "heldout_ffa687e.jsonl", ROOT / "data/questions/questions_heldout.jsonl",
+                            r / "score_heldout_ffa687e.json", "held-out")
         + answers_with_gold(ROOT / "answers_hidden.jsonl", ROOT / "data/questions/questions_hidden.jsonl",
                             r / "no_score_for_hidden.json", "hidden"),   # no answer key: unscored
     }

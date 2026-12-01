@@ -42,7 +42,7 @@ The judging-call runbook is [docs/judging.md](docs/judging.md).
 | `Source:` / `Published:` header (39 LA 2028 records) | `SourceRecord` (source, published, UTC time, reliability tier) | `HAS_RECORD`, `ABOUT_EVENT` (24 linked) |
 | `[Infobox film]` (546) and `[Infobox officeholder]` (73) | `Film`, `Person`, `OfficeTerm` (240) | `FILM_CREDIT(role)`, `HELD`, `PRECEDED_BY`, `SUCCEEDED_BY`, `NEXT_TERM` |
 
-Counts after loading `corpus.jsonl` are in `graph_counts.json` (47,074 vertices, 65,948 edges). The graph name comes
+Counts after loading `corpus.jsonl` are in `graph_counts.json` (47,074 vertices, 65,949 edges). The graph name comes
 from `TG_GRAPH` (default `OlympicRAG2`); the GSQL files use an `@GRAPH@` placeholder. Embeddings are local and
 deterministic (`minishlab/potion-retrieval-32M`, no API). A source record is linked to an event only when its title, or
 its text together with the sport or venue, names exactly one event ("10 m" reads as "10 metre", and a form of a
@@ -151,17 +151,27 @@ penalised, unlike the official scorer). Citation precision / recall compare cite
 | Repeatability run B | `c0c43ec` | 86.6% | 38 | 45 | 0.74 / 0.79 | 9,046 | 3.42 | 2.54 | 10.3 / 91.0 s * |
 | Fast-period run | `06930bd` | 82.5% | 35 | 45 | 0.73 / 0.81 | 8,821 | 3.26 | 2.64 | **7.0 / 18.7 s** |
 | Previous final run (45 s LLM timeout) | `50825c5` | 89.9% | 40 | 48 | 0.76 / 0.87 | 7,639 | 2.72 | 2.42 | 6.1 / 72.5 s * |
-| **Final run, submitted** (20 s LLM timeout) | `f7100e4` | **90.1%** | 40 | 48 | 0.76 / 0.87 | 7,646 | 2.72 | 2.42 | **6.3 / 25.5 s** |
+| Previous submission (20 s LLM timeout) | `f7100e4` | 90.1% | 40 | 48 | 0.76 / 0.87 | 7,646 | 2.72 | 2.42 | **6.3 / 25.5 s** |
+| Hybrid retrieval, first final run | `ffa687e` | 92.8% | 40 | 49 | 0.81 / 0.91 | 8,954 | 2.68 | 2.26 | 31.7 / 98.2 s * |
+| **Final run, submitted** (hybrid retrieval, time flags, hop plan) | `ffa687e` | **92.7%** | 39 | 49 | 0.81 / 0.92 | 8,595 | 2.60 | 2.24 | 19.0 / 59.7 s * |
 
 \* Gemini was 5-10x slower than usual during these runs (and the workspace auto-suspended during run A), so their
 latency is not representative; the fast-period run is. In the previous final run a few Gemini calls hung until the
-45 s request timeout (25 of 307 calls; the retry then took about 2 s), which set its p95.
+45 s request timeout (25 of 307 calls; the retry then took about 2 s), which set its p95. During both `ffa687e` runs
+(1 Dec 2026) Gemini's free tier was overloaded: 34 of 130 LLM calls in the submitted public run needed a retry after a
+503 or a timeout, while TigerGraph took 24 s in total for the whole run. A single successful call took the usual ~2.6 s
+(median), so latency on a healthy day is close to the `f7100e4` run.
 
-**Which run is submitted.** The agent code is the same in both final runs (`e890a5f`); the only change in `f7100e4` is
-that a hung Gemini request is abandoned after 20 s instead of 45 s and retried at once on another key (`agr/llm.py`).
-Both final runs answered the public and hidden sets on one commit each. We submit the `f7100e4` run, chosen because it
-scored higher on the public set (90.1% against 89.9%; the difference is within run-to-run variation) and was faster
-(public p95 25.5 s against 72.5 s, hidden p95 33.1 s against 63.1 s). The previous run's public answers are kept in
+**Which run is submitted.** The deadline extension (2 Dec 2026) went into the weakest questions, the LA 2028 source
+and time-version ones, and into retrieval: `ffa687e` adds the `hybrid_search` GSQL query (TigerGraph vector search plus
+a graph walk to events and their source records), code-computed time flags on source records, a hop plan in the first
+orchestrator step and two grounding fixes (see Architecture). The `ffa687e` final runs answered the public and hidden
+sets on one frozen commit. We submit the second one (public 92.7%, the first scored 92.8%) because Gemini was less
+overloaded during it (public p50 19.0 s against 31.7 s, hidden p95 105 s against 410 s). Compared with the previous
+submission: explanation answers 83.3% (all failures are partial credit), source-reliability questions that were
+answered `not_in_corpus` or half right are now answered (e.g. r2-pub-041 0.33 -> 0.91, r2-pub-047 0 -> 0.80), and
+citation recall is 0.92 (0.87). The cost is about 12% more tokens per question (larger source-record observations and
+the plan). The previous submission's answers, metrics and score are kept in `results/*_f7100e4.*`; the run before it in
 `results/answers_public_a5ebfdc.jsonl`. Every answer in every run has at least one TigerGraph step, and
 no answer was released without being supported by cited evidence (grounding report in `results/score_*.json`).
 
@@ -172,8 +182,9 @@ lists, trends and `not_in_corpus` are stable. Two later changes target it (deter
 resolved to documents, event-first linking): on the unstable questions, two repeated runs now agree on 12 of 14 scores
 (4 of 14 before). The submitted figures come from one final run of the public and hidden sets on one frozen code version.
 
-**By answer style** (fast-period run; style read from the shape of the published answer): counts / comparisons 96.7%,
-lists 94.9%, trends across editions 100%, `not_in_corpus` 100%, explanations 63.9%, short factual 60%, partial 30%.
+**By answer style** (submitted run; style read from the shape of the published answer): counts / comparisons 96.7%,
+lists 97.4%, trends across editions 100%, `not_in_corpus` 100%, short factual 100%, explanations 83.3%, partial 50%.
+Earlier fast-period run (`06930bd`) for comparison: explanations 63.9%, short factual 60%, partial 30%.
 
 ### Held-out questions (39, answers computed by code)
 
@@ -182,7 +193,8 @@ document the public questions are about; no LLM writes a question or an answer.
 
 | Code | Accuracy | Full credit | Statuses right | Citation recall |
 |---|---|---|---|---|
-| `e890a5f` (frozen, used for the final runs) | **94.9%** | 36 of 39 | 38 of 39 | 0.97 |
+| `ffa687e` (submitted code) | **97.4%** | 37 of 39 | 39 of 39 | 1.00 |
+| `e890a5f` (previous submission) | 94.9% | 36 of 39 | 38 of 39 | 0.97 |
 | `c0c43ec` (earlier) | 85.9% | 33 of 39 | 35 of 39 | 0.91 |
 
 On the earlier code, by kind: trends, repeat winners, gold leader per sport and 2028 events with no article 100%;

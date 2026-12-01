@@ -28,7 +28,7 @@
     "HAS_CLAIM": 1430,
     "SUPERSEDES": 105,
     "HAS_RECORD": 39,
-    "ABOUT_EVENT": 23,
+    "ABOUT_EVENT": 24,
     "ABOUT_FILM": 546,
     "ABOUT_PERSON": 138,
     "FILM_CREDIT": 7052,
@@ -44,5 +44,5 @@
     "PREV_TERM": 6
   },
   "vertices_total": 47074,
-  "edges_total": 65948
+  "edges_total": 65949
 }
