@@ -116,7 +116,7 @@
   /* charts */
   .chart { position:relative; }
   .tip { position:fixed; pointer-events:none; background:var(--text-primary); color:var(--ink-inv); font-size:12.5px; padding:6px 9px; border-radius:6px; z-index:20; max-width:320px; opacity:0; transition:opacity .08s; }
-  .grid-line { stroke:var(--line); } .axis-t { font-size:11.5px; fill:var(--text-muted); } .lab { font-size:12.5px; fill:var(--text-secondary); } .val { font-size:12px; fill:var(--text-primary); font-variant-numeric:tabular-nums; }
+  .grid-line { stroke:var(--line); } .axis-t { font-size:11.5px; fill:var(--text-muted); } .lab { font-size:12.5px; fill:var(--text-secondary); } .val { font-size:12px; fill:var(--text-primary); font-variant-numeric:tabular-nums; paint-order:stroke; stroke:var(--surface-1); stroke-width:4px; stroke-linejoin:round; }
   .bar:hover { filter:brightness(1.08); }
 
   table { border-collapse:collapse; width:100%; font-size:13.5px; }
@@ -412,10 +412,10 @@ function drawResults() {
       txt(svg, L, y0 + 16, `${st} (${agent.accuracy_by_style[st].questions})`, "lab halo");
       series.forEach(([name, run, c], j) => { const s = (run.accuracy_by_style || {})[st]; if (!s) return; const y = y0 + 24 + j * 15;
         const b = el("rect", {x: L, y, width: Math.max(2, sx(s.accuracy_pct) - L), height: 12, rx: 3, fill: c, class: "bar"}, svg);
-        txt(svg, sx(s.accuracy_pct) + 5, y + 10, pct(s.accuracy_pct), "axis-t");
+        txt(svg, sx(s.accuracy_pct) + 5, y + 10, pct(s.accuracy_pct), "axis-t halo");
         hover(b, `<b>${esc(st)}</b> · ${esc(name)}<br>${pct(s.accuracy_pct)} of ${s.questions} questions`); }); });
   } else {
-  const H = 300, L = 40, B = 60, top = 10;
+  const H = 300, L = 40, B = 66, top = 10;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
   const gw = (W - L - 10) / styles.length, bw = Math.min(26, (gw - 18) / 3), sy = v => top + (H - top - B) * (1 - v / 100);
   [0, 25, 50, 75, 100].forEach(t => { el("line", {x1: L, x2: W - 6, y1: sy(t), y2: sy(t), class: "grid-line"}, svg); txt(svg, L - 6, sy(t) + 4, t + "%", "axis-t", "end"); });
@@ -424,8 +424,8 @@ function drawResults() {
       const x = gx + j * (bw + 2), y = sy(s.accuracy_pct), h = sy(0) - y;
       const b = el("rect", {x, y, width: bw, height: Math.max(1, h), rx: 4, fill: c, class: "bar"}, svg);
       hover(b, `<b>${esc(st)}</b> · ${esc(name)}<br>${pct(s.accuracy_pct)} of ${s.questions} questions`); });
-    const lines = wrap(st, gw - 8); lines.forEach((w, k) => txt(svg, L + i * gw + gw / 2, H - B + 18 + k * 14, w, "lab", "middle"));
-    txt(svg, L + i * gw + gw / 2, H - B + 18 + lines.length * 14, `(${agent.accuracy_by_style[st].questions})`, "axis-t", "middle"); });
+    const lines = wrap(st, gw - 8); lines.forEach((w, k) => txt(svg, L + i * gw + gw / 2, H - B + 18 + k * 16, w, "lab", "middle"));
+    txt(svg, L + i * gw + gw / 2, H - B + 18 + lines.length * 16, `(${agent.accuracy_by_style[st].questions})`, "axis-t", "middle"); });
   }
   $("#styleLegend").innerHTML = series.map(([n, , c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("");
   // tokens per correct, citation recall
