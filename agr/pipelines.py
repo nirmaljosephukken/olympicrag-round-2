@@ -22,7 +22,7 @@ from agr.llm import generate, approx_tokens
 from agr.parse import norm
 from agr import grounding
 from agr.tg import take_transports, take_calls
-from agr.tools import Toolbox, Observation, Evidence, TOOL_SPECS
+from agr.tools import Toolbox, Observation, Evidence, TOOL_SPECS, as_of_date
 
 
 # ----------------------------------------------------------------------------- harness
@@ -148,7 +148,7 @@ class Harness:
             self.ties.append([{"id": e["id"], "title": e["title"], "date": e.get("date", "")} for e in obs.data])
         if obs.tool == "multi_hop" and isinstance(obs.data, dict) and len(obs.data.get("ties", [])) > 1:
             self.ties.append(obs.data["ties"])
-        if obs.tool in ("similarity_search", "scoped_similarity", "read_document"):
+        if obs.tool in ("similarity_search", "scoped_similarity", "read_document", "graph_rag_search"):
             self.res.chunks_retrieved += len(obs.evidence)
         self.res.tool_calls += 1
         ctx = obs.context_tokens or approx_tokens(obs.summary)
@@ -249,6 +249,10 @@ ANSWER_RULES = """Answer rules:
   evidence gives that fact itself (a name, number, time, place, reason, list). A fact the evidence only calls unknown,
   anonymous, unverified, unconfirmed, provisional or not recorded is NOT stated (false). When the question asks
   whether something is established, proven or superseded, that judgement is the fact: true when you can give it.
+  When the question asks what IS confirmed, verified or official (a confirmed value, an official duration or time)
+  and the evidence says none was confirmed or recorded, list that as its own part with "stated": false (status
+  partial; "nothing was confirmed" is a missing fact, not an answer to it), and still report every unconfirmed claim
+  with its source.
 - status: "answered" when the evidence answers every part; "partial" when some parts are present and others are not in
   the corpus (answer the present parts, list the absent ones in "missing"); "not_in_corpus" when the specific fact
   asked for is absent. If the evidence only shows that the asked fact is unknown, anonymous, unverified or not
@@ -354,6 +358,10 @@ Doc -HAS_CHUNK-> Chunk(text, vector); SourceRecord -ABOUT_EVENT-> Event; Film -F
 Tools (one per turn):
 {tools}
 
+On your FIRST turn, also return "plan": the hops from the question to the answer as graph steps, in order (e.g.
+["venue + date -> event", "event -> previous edition", "that edition -> gold medallist"], or ["blog record -> its
+event", "event -> official records", "compare by tier and time"], or ["as of <date>: records published by then",
+"latest tier-1 record -> value"]). Follow the plan; change it only when a hop returns nothing.
 Choose the most useful next action. If the entity linker lists events, start from those event ids
 (event_profile, source_records) before any text search. Use the tool that computes what is asked; never count, rank or do arithmetic
 yourself: repeat_winners (same event won at several Games), participation_by_edition (one event across Games),
@@ -361,16 +369,19 @@ rank_events (events of one Games by nations/competitors), medal_table (medals pe
 athlete_medals (one athlete's medals), film_facts (films; ratio filters), office_succession (politicians).
 Chains ("held immediately before/after", "two Games earlier"): multi_hop. Changed results: fact_history.
 LA 2028 results, incidents, times, venues, entries: source_records(event_id) gives the event article plus every
-source record about it, in time order with tiers; use it before answering. Reasons ("why"): read_document /
-text_search / similarity_search. A name not found by a graph tool may be mentioned inside another article: text_search.
-If a call returns nothing, change tool or filter. Before not_in_corpus, try similarity_search and a document search
+source record about it, in time order with tiers; use it before answering. When the question names a record (a blog,
+newsletter, log, screen, directory ...) but no event, source_records() without event_id or graph_rag_search(query,
+scope='la2028') finds the record and walks to its event and every other record about it. For "as of <date>" use the
+record effective at that date (flag: published by / AFTER the 'as of' date). Reasons ("why"): read_document /
+text_search / graph_rag_search. A name not found by a graph tool may be mentioned inside another article: text_search.
+If a call returns nothing, change tool or filter. Before not_in_corpus, try graph_rag_search and a document search
 (find_documents or text_search).
 Stop when the evidence answers the question: action "final_answer".
 
 {rules}
 
 Reply with JSON only:
-{{"reasoning": "<short>", "action": "<tool or final_answer>", "args": {{...}},
+{{"plan": ["<hop>", "..."], "reasoning": "<short>", "action": "<tool or final_answer>", "args": {{...}},
   "answer": "<final_answer only>", "asked_parts": [{{"part": "<fact asked>", "stated": true}}],
   "status": "answered|partial|not_in_corpus",
   "missing": ["<part>"],
@@ -379,6 +390,7 @@ Reply with JSON only:
 TOOL_FAMILY = {"entity_linker": "link", "graph_search": "graph", "venue_events": "graph", "event_profile": "graph",
                "edition_hop": "graph", "aggregate": "graph", "athlete_medals": "graph",
                "similarity_search": "vector", "scoped_similarity": "vector", "read_document": "document",
+               "graph_rag_search": "vector",
                "find_documents": "document", "fact_history": "graph", "multi_hop": "graph", "source_records": "source",
                "repeat_winners": "graph", "participation_by_edition": "graph", "medal_table": "graph",
                "film_facts": "graph", "office_succession": "graph", "rank_events": "graph", "text_search": "document"}
@@ -399,6 +411,7 @@ TEXT_TOOLS = {"find_documents", "text_search", "read_document"}
 KEEP_FULL = 2          # the last N tool observations are shown in full; older ones are shortened
 OLD_OBS_CHARS = 700
 OBS_CHARS = 3500
+OBS_CHARS_TOOL = {"source_records": 6500, "graph_rag_search": 6500, "film_facts": 5000, "text_search": 5000}   # records lists: every record with its flags
 
 
 def render_history(history: list[tuple[str, bool]]) -> str:
@@ -450,6 +463,11 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
     link = tb.entity_linker(question)
     h.observe("entity_linker", "link", {"question": question}, link)
     history: list[tuple[str, bool]] = [(f"step 1 entity_linker -> {link.summary}", False)]
+    as_of = as_of_date(question)
+    if as_of:
+        history.append((f"time cutoff read from the question: as of {as_of} (pass as_of to source_records)", False))
+    plan_given = False
+    calls_done: dict[str, int] = {}
     used: set[str] = set()
     last_family, last_found, rejections, nic_pushbacks, auto_searched = "link", True, 0, 0, False
     writer_used = False
@@ -457,15 +475,32 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
     for step in range(max_steps):
         remaining = max_steps - step
         prompt = (f"Question: {question}\n\nInvestigation so far:\n" + render_history(history) +
+                  ("\n(Plan already given above: do not repeat it.)" if plan_given else "") +
                   f"\n\nSteps remaining: {remaining}. "
                   + ("You MUST give final_answer now." if remaining == 1 else "Choose the next action."))
-        r = h.llm("orchestrator", prompt, system=system, json_mode=True, max_out=500)
+        r = h.llm("orchestrator", prompt, system=system, json_mode=True, max_out=1000)
         d = r.json()
+        if not d.get("action") and remaining > 1:
+            # a reply cut off or not valid JSON is not a decision (and never a not_in_corpus): ask again, shorter
+            h.log_llm_step("orchestrator", "decide:unreadable", r)
+            history.append((f"step {len(history) + 1} your last reply was not complete JSON (it was cut off). Reply "
+                            f"again with shorter text: no plan, a one-sentence reasoning.", False))
+            continue
         action, args = d.get("action", ""), d.get("args") or {}
         if action == "final_answer" and isinstance(args, dict):
             d = {**{k: args[k] for k in ANSWER_KEYS if k in args}, **{k: v for k, v in d.items() if v}}
+        if not plan_given and isinstance(d.get("plan"), list) and d["plan"]:
+            plan_given = True     # the plan stays at the top of the investigation log for every later decision
+            history.insert(1, ("plan: " + " | ".join(str(x)[:120] for x in d["plan"][:6]), False))
         args = ground_args(action, args, link.data)
         args = resolve_evidence_ids(args, h.ledger)
+        if action == "source_records" and isinstance(args, dict):
+            if not args.get("event_id") and not args.get("published_before"):
+                args = {**args, "query": question}
+            if as_of and not args.get("as_of"):
+                args = {**args, "as_of": as_of}
+        if action == "graph_rag_search" and isinstance(args, dict) and as_of and not args.get("as_of"):
+            args = {**args, "as_of": as_of}
         h.log_llm_step("orchestrator", f"decide:{action}", r, d.get("reasoning", ""), args)
         if action == "final_answer" or not action:
             ans, cites, status, missing = answer_fields(d)
@@ -485,7 +520,7 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
                     history.append((f"step {len(history) + 1} evidence_evaluator: automatic searches above were run "
                                     f"before accepting not_in_corpus; answer from them if they hold the fact.", False))
                     continue
-                todo = ([] if "similarity_search" in used else ["similarity_search"]) + \
+                todo = ([] if used & {"similarity_search", "graph_rag_search"} else ["graph_rag_search"]) + \
                        ([] if used & TEXT_TOOLS else ["find_documents or text_search"])
                 if todo and remaining > 2 and nic_pushbacks < 2:
                     nic_pushbacks += 1   # never conclude not_in_corpus after a single empty search
@@ -517,7 +552,7 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
             h.res.steps.append(Step(len(h.res.steps) + 1, "evidence_evaluator", "check_grounding",
                                     {"answer": ans, "citations": cites}, h.res.grounding, g.ok, 0.0))
             h._trace(tool="evidence_evaluator", tigergraph=False, ok=g.ok, ms=0.0)
-            gap = completeness_gap(h, ans, cites)
+            gap = completeness_gap(h, ans, cites, question)
             if g.ok and gap and rejections < max_rejections and remaining > 1:
                 rejections += 1
                 history.append((f"step {len(history) + 1} evidence_evaluator: INCOMPLETE answer: {gap}", False))
@@ -535,6 +570,14 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
         if action not in TOOL_SPECS or fn is None:
             history.append((f"step {len(history) + 1} invalid action '{action}'", False))
             continue
+        call_key = action + json.dumps(args, sort_keys=True, ensure_ascii=False)
+        if call_key in calls_done:   # the same call again returns the same result: say so instead of re-running it
+            history.append((f"step {len(history) + 1} {action}({json.dumps(args, ensure_ascii=False)}) was already run "
+                            f"(step {calls_done[call_key]}) with the same arguments and gave the result above. Use a "
+                            f"different tool or different arguments (e.g. text_search for a name, read_document with "
+                            f"contains=, graph_rag_search with the question).", False))
+            continue
+        calls_done[call_key] = len(history) + 1
         try:
             obs = fn(**args)
         except Exception as ex:  # bad args from the LLM -> tell it, keep going
@@ -545,8 +588,25 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
         last_family, last_found = fam, obs.found
         h.observe(action, action, args, obs, d.get("reasoning", ""))
         used.add(action)
-        summary = obs.summary if len(obs.summary) < OBS_CHARS else obs.summary[:OBS_CHARS] + " ...[truncated]"
+        lim = OBS_CHARS_TOOL.get(action, OBS_CHARS)
+        summary = obs.summary if len(obs.summary) < lim else obs.summary[:lim] + " ...[truncated]"
         history.append((f"step {len(history) + 1} {action}({json.dumps(args, ensure_ascii=False)}) -> {summary}", True))
+        if action == "text_search" and not obs.found and not used & {"graph_rag_search", "similarity_search"}:
+            # an exact phrase found nothing: run the hybrid TigerGraph retrieval with the question once
+            kw = {"query": question, "k": 5}
+            o = tb.graph_rag_search(**kw)
+            h.observe("auto_search", "graph_rag_search", kw, o, "the phrase was not found; vector search + graph walk")
+            used.add("graph_rag_search")
+            history.append((f"step {len(history) + 1} graph_rag_search({json.dumps(kw, ensure_ascii=False)}) "
+                            f"[automatic: the exact phrase was not found; search 1-3 word names, not sentences] -> "
+                            f"{o.summary[:OBS_CHARS_TOOL['graph_rag_search']]}", True))
+        follow = scoped_follow_up(tb, question, action, obs)
+        if follow:   # a rare name found in 1-3 articles: the passages of those articles closest to the question
+            h.observe("scoped_similarity", "scoped_similarity", follow[0], follow[1], "passages near the question "
+                      "inside the few articles that mention the phrase")
+            history.append((f"step {len(history) + 1} scoped_similarity({json.dumps(follow[0], ensure_ascii=False)}) "
+                            f"[automatic: vector search inside the articles found] -> {follow[1].summary[:OBS_CHARS]}",
+                            True))
     # budget exhausted: answer from what we have
     context = "\n".join(f"[{e.id}] ({e.title}) {e.text}" for e in h.ledger.values())
     j = _answer_json(h, "answer_generator", question, context[:24000])
@@ -582,6 +642,25 @@ def write_answer(h: Harness, question: str, d: dict, draft: str, cites: list[str
     return r.json()
 
 
+def scoped_follow_up(tb: Toolbox, question: str, action: str, obs: Observation):
+    """After a text search that finds a phrase in only 1-3 articles, run TigerGraph vector search restricted to the
+    chunks of those articles (chunk_search_in_docs) with the question itself: one passage per article is centred on
+    the phrase, but the sentence that answers the question (a reason, a date) can sit elsewhere in the article.
+    Returns (args, observation) or None."""
+    if action != "text_search" or not obs.found or not isinstance(obs.data, list):
+        return None
+    docs = sorted({str(h.get("doc_id", "")) for h in obs.data if h.get("doc_id")})
+    if not 1 <= len(docs) <= 3 or all(d.startswith("SYN-LA28-S") for d in docs):
+        return None
+    args = {"query": question, "doc_ids": docs, "k": 3}
+    try:
+        o = tb.scoped_similarity(**args)
+    except Exception:   # never let a helper search break the investigation
+        return None
+    seen = {e.text[:200] for e in obs.evidence}
+    return (args, o) if o.found and any(e.text[:200] not in seen for e in o.evidence) else None
+
+
 def complete_citations(h: Harness, ans: str, cites: list[str], question: str) -> list[str]:
     """Evidence items already gathered (not cited) that state the names and numbers the cited ones lack. Only returns
     items when, with them, every name and number of the answer is stated; otherwise []."""
@@ -604,20 +683,24 @@ def auto_search_plan(question: str, used: set[str]) -> list[tuple[str, dict]]:
             if norm(v) not in seen:
                 seen.add(norm(v))
                 plan.append(("text_search", {"phrase": v, "k": 4}))
-    if "similarity_search" not in used:
-        plan.append(("similarity_search", {"query": question, "k": 4}))
-    if "source_records" not in used:   # the dated source records (scoreboards, newsletters, decisions ...)
-        plan.append(("source_records", {}))
+    if not used & {"similarity_search", "graph_rag_search"}:
+        plan.append(("graph_rag_search", {"query": question, "k": 4}))
+    if "source_records" not in used:   # the dated source records closest to the question, and their events' records
+        plan.append(("source_records", {"query": question, "as_of": as_of_date(question)}))
     return plan[:6]
 
 
-def completeness_gap(h: Harness, ans: str, cites: list[str]) -> str:
+def completeness_gap(h: Harness, ans: str, cites: list[str], question: str = "") -> str:
     """When the answer cites a full table from a tool (every edition of an event, every repeat winner), every row
-    must appear in the answer. Returns what is left out, or ''."""
+    must appear in the answer. Returns what is left out, or ''. When the question itself names the years it asks
+    about, only those editions are required."""
+    asked_years = set(re.findall(r"\b(?:19|20)\d\d\b", question or ""))
     for c in cites:
         c = str(c).strip("[]")
         if c in h.required:
             what, items = h.required[c]
+            if what == "editions" and len(asked_years) >= 2:
+                items = [x for x in items if x in asked_years]
             left = [x for x in items if not grounding._contains(ans, x)]
             if left:
                 return (f"the cited table [{c}] lists {len(items)} {what} but the answer leaves out "

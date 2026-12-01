@@ -39,20 +39,21 @@ The judging-call runbook is [docs/judging.md](docs/judging.md).
 | every document | `Doc`, `Chunk` (text + 512-d vector, HNSW index) | `HAS_CHUNK` |
 | `[Infobox Olympic event]` (2,743 events: 2,203 Round 1 + 540 new) | `Event`, `Games`, `Sport`, `Venue`, `Athlete`, `Nation` | `DESCRIBES`, `IN_GAMES`, `OF_SPORT`, `AT_VENUE`, `WON_MEDAL(medal)`, `MEDAL_FOR(medal)`, `NEXT_EDITION` / `PREV_EDITION`, `NEXT_GAMES` |
 | result changes and count statements in event text | `Claim` | `HAS_CLAIM`, `SUPERSEDES` |
-| `Source:` / `Published:` header (39 LA 2028 records) | `SourceRecord` (source, published, UTC time, reliability tier) | `HAS_RECORD`, `ABOUT_EVENT` (23 linked) |
+| `Source:` / `Published:` header (39 LA 2028 records) | `SourceRecord` (source, published, UTC time, reliability tier) | `HAS_RECORD`, `ABOUT_EVENT` (24 linked) |
 | `[Infobox film]` (546) and `[Infobox officeholder]` (73) | `Film`, `Person`, `OfficeTerm` (240) | `FILM_CREDIT(role)`, `HELD`, `PRECEDED_BY`, `SUCCEEDED_BY`, `NEXT_TERM` |
 
 Counts after loading `corpus.jsonl` are in `graph_counts.json` (47,074 vertices, 65,948 edges). The graph name comes
 from `TG_GRAPH` (default `OlympicRAG2`); the GSQL files use an `@GRAPH@` placeholder. Embeddings are local and
 deterministic (`minishlab/potion-retrieval-32M`, no API). A source record is linked to an event only when its title, or
-its text together with the sport or venue, names exactly one event; otherwise it stays unlinked. Each record gets a
+its text together with the sport or venue, names exactly one event ("10 m" reads as "10 metre", and a form of a
+one-word sport name such as "shooters" or "archers" counts as the sport); otherwise it stays unlinked. Each record gets a
 reliability tier from its Source line: 1 official record (signed decisions, juries, certificates, registers, official
 timing), 2 operational (feeds, schedules, scoreboards, logs), 3 news / media, 4 informal (blogs, fan or spectator
 posts, volunteer notes, tourism sites, automated emails).
 
 ### 2. Tools (installed GSQL queries + code)
 
-All tools query TigerGraph (`graph/queries.gsql`, 20 installed queries) through the official TigerGraph MCP server
+All tools query TigerGraph (`graph/queries.gsql`, 21 installed queries) through the official TigerGraph MCP server
 (`TG_TRANSPORT=mcp`, RESTPP fallback). Counting, ranking and max / min are done in code (`agr/crossgames.py`), never by
 the LLM.
 
@@ -63,19 +64,27 @@ the LLM.
 | `rank_events`, `aggregate` | a Games' events of a sport ranked by nations or competitors; threshold counts |
 | `medal_table`, `repeat_winners`, `participation_by_edition`, `athlete_medals` | medals per nation with medallists; athletes who won the same event at several Games; count and winner per edition of one event, max / min; one athlete's medals |
 | `fact_history` | the official record, result changes and conflicting statements of an event |
-| `source_records` | an event's article plus every source record about it (linked, or naming the event or its venue), in publication-time order with tiers and provisional wording |
+| `graph_rag_search` | **hybrid GraphRAG retrieval in one GSQL query** (`hybrid_search`): TigerGraph's native HNSW `vectorSearch` over the chunk vectors (whole corpus, or only the LA 2028 documents), then a graph walk in the same query: hit passage -> its `Doc` -> the `Event` it describes or the `SourceRecord` it is -> `ABOUT_EVENT` -> every other source record about that event. A question that names only a blog or a newsletter reaches the event, its article and the official records in one call |
+| `source_records` | an event's article plus every source record about it (linked, or naming the event or its venue), in publication-time order with tiers; without an event, the records closest to the question via `hybrid_search`. Each record carries flags computed in code: provisional wording (or, in a final / confirming record, wording that only refers to an earlier provisional version), earlier dates it mentions (it may repeat older data), and published by / after the question's "as of" date |
 | `film_facts`, `office_succession` | films (credits, budget, gross, gross / budget filters in code); offices, terms, predecessors, successors |
-| `text_search`, `find_documents`, `read_document`, `similarity_search`, `scoped_similarity` | exact phrase search over all text (deterministic, one passage per document); title match; an article's passages; vector search (global or within documents) |
+| `text_search`, `find_documents`, `read_document`, `similarity_search`, `scoped_similarity` | exact phrase search over all text (deterministic, one passage per document); title match; an article's passages; vector search (global, or within graph-selected documents: `vectorSearch` with a `candidate_set`) |
 
 ### 3. The agent loop and how it decides (`agr/pipelines.py: run_agentic`)
 
-1. The entity linker runs in code; its result is the first line of the investigation log.
-2. Up to 8 steps: the orchestrator (Gemini) sees the question, the tool list, the evidence policy and the investigation
+1. The entity linker runs in code; its result is the first line of the investigation log. An "as of <date>" in the
+   question is read in code and passed to `source_records` / `graph_rag_search` as a time cutoff.
+2. **Plan**: on its first turn the orchestrator also writes the hops from the question to the answer as graph steps
+   (e.g. "blog record -> its event", "event -> official records", "compare by tier and time"); the plan stays pinned at
+   the top of the investigation log for every later decision.
+3. Up to 8 steps: the orchestrator (Gemini) sees the question, the tool list, the evidence policy and the investigation
    so far, and returns JSON: either the next tool with arguments, or `final_answer` with the answer, the facts the
    question asks for (`asked_parts`, each marked stated or not), citations and an explanation. Each tool result is an
    observation with evidence items `[E1]`, `[E2]`, ... kept in a ledger. The most recent observations are shown in full,
-   older ones shortened.
-3. Checks done in code before an answer is released:
+   older ones shortened. Code helps the loop along: a repeated identical call is not re-run (the agent is told to change
+   tool or arguments); an exact phrase that finds nothing triggers `graph_rag_search` with the question once; a phrase
+   found in only 1-3 articles triggers a vector search inside those articles with the question (the sentence with the
+   reason can sit away from the name).
+4. Checks done in code before an answer is released:
    * **Grounding** (`agr/grounding.py`): every name and number in the answer must be stated in a cited evidence item
      (several items may be combined); a bare count must come from a count field; a name paired with a medal must hold
      that medal in the cited facts. Evidence ids written in the answer text become citations; an answer with no
@@ -86,11 +95,12 @@ the LLM.
    * **Status**: no fact stated -> `not_in_corpus`; some -> `partial` (the others listed as missing); all -> `answered`.
      A fact the evidence only calls unknown, anonymous, unverified or provisional is not stated.
    * **Minimum search before `not_in_corpus`**: code searches every name in the question (and its surname or short
-     form) over all text, runs a similarity search and reads the source records, then the agent decides again.
+     form) over all text, runs `graph_rag_search` with the question and the source records closest to it, then the
+     agent decides again.
    * **Evidence policy** (in the answer rules): the most authoritative source for the time asked wins (tier 1 > 2 > 3
      > 4); a later publication does not override a signed decision; registrations are not starters; missing evidence is
      not a negative fact; say what was provisional, superseded or never confirmed.
-4. The trace (one step per TigerGraph call, LLM call and code step, with tokens and times) and the answer line are
+5. The trace (one step per TigerGraph call, LLM call and code step, with tokens and times) and the answer line are
    written as the question runs (`agr/run.py`).
 
 ### 4. Running reliably

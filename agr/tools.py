@@ -82,6 +82,64 @@ def event_phrase_match(phrase: str, event_norm: str) -> bool:
     return bool(p) and re.search(r"(?<![a-z])" + re.escape(p) + r"(?![a-z])", event_norm) is not None
 
 
+FINAL_RE = re.compile(r"\b(final|replaces|replaced|supersedes|superseded|confirms|confirmed|is official|takes effect|"
+                      r"certified|verified|binding|interchanged|corrected)\b", re.I)
+DAY_MONTH_RE = re.compile(r"\b(\d{1,2})\s+(" + "|".join(MONTHS) + r")(?:\s+(\d{4}))?\b|\b(" + "|".join(MONTHS) +
+                          r")\s+(\d{1,2})(?:,\s*(\d{4}))?\b", re.I)
+SCOPES = {"": "", "all": "", "la2028": "SYN-LA28-", "records": "SYN-LA28-S"}
+
+
+def mentioned_dates(text: str, year: int) -> list[tuple[str, str]]:
+    """(as written, YYYY-MM-DD) for every day-month date in a text ('15 June 2028', 'July 23')."""
+    out = []
+    for m in DAY_MONTH_RE.finditer(text or ""):
+        if m.group(1):
+            d, mon, y = m.group(1), m.group(2), m.group(3)
+        else:
+            mon, d, y = m.group(4), m.group(5), m.group(6)
+        try:
+            out.append((m.group(0), f"{int(y or year):04d}-{MONTHS.index(mon.lower()) + 1:02d}-{int(d):02d}"))
+        except ValueError:
+            continue
+    return out
+
+
+def as_of_date(question: str) -> str:
+    """'As of July 2, 2028, what ...' -> '2028-07-02' (year: the one written in the question, else 2028)."""
+    m = re.search(r"\bas (?:of|at)\s+(.{3,40}?)(?:,\s*(?:what|who|which|how|did|was|were|is|does)\b|\?|$)",
+                  question or "", re.I)
+    if not m:
+        return ""
+    ys = re.findall(r"\b(19\d\d|20\d\d)\b", question)
+    ds = mentioned_dates(m.group(1), int(ys[0]) if ys else 2028)
+    return ds[0][1] if ds else ""
+
+
+def record_flags(x: dict, as_of: str = "") -> list[str]:
+    """Code-computed notes on one source record, to help weigh it against the others (no LLM): provisional wording
+    (or, in a final / confirming record, wording that only refers to an earlier provisional version), dates it
+    mentions that are before its own publication (it may repeat older data), and whether it was published after the
+    question's 'as of' date."""
+    body = x.get("title", "") + " " + x.get("body", "")
+    pub = str(x.get("published") or "")[:10]
+    flags = []
+    prov = sorted({m.lower() for m in PROVISIONAL_RE.findall(body)})
+    if prov:
+        flags.append(("mentions an earlier provisional version (" if FINAL_RE.search(body) else
+                      "provisional wording (") + ", ".join(prov) + ")")
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", pub):
+        older = [w for w, d in mentioned_dates(x.get("body", ""), int(pub[:4])) if d < pub]
+        if re.search(r"\b(last night|yesterday)\b", x.get("body", ""), re.I):
+            older.append("the previous day")
+        if older:
+            flags.append("mentions earlier dates: " + ", ".join(dict.fromkeys(older)))
+        if as_of and pub > as_of:
+            flags.append(f"published AFTER the 'as of' date {as_of}")
+        elif as_of:
+            flags.append(f"published by the 'as of' date {as_of}")
+    return flags
+
+
 class Toolbox:
     def __init__(self, tg: TG | None = None):
         self.tg = tg or TG()
@@ -481,7 +539,8 @@ class Toolbox:
                                                             "changes": changes}, (time.time() - t0) * 1000)
 
     # ------------------------------------------------------------ source records (Round 2)
-    def source_records(self, event_id: str = "", published_before: str = "") -> Observation:
+    def source_records(self, event_id: str = "", published_before: str = "", query: str = "",
+                       as_of: str = "") -> Observation:
         """Source records (scoreboards, jury decisions, bulletins, blogs, emails ...) in publication-time order, each
         with its source, publication time (local and UTC), reliability tier (1 official record, 2 operational,
         3 news/media, 4 informal; agr.parse.source_tier) and any words marking its content as provisional: those
@@ -509,27 +568,36 @@ class Toolbox:
                 d = self.tg.query("doc_chunks", {"doc_id": eid, "max_idx": 1})
                 for c in d[1]["chunks"][:2]:
                     article.append(self._ev("chunk", eid, c["attributes"]["text"][:1200]))
+        elif query:
+            # no event given: the records most similar to the question (TigerGraph vector search over the LA 2028
+            # documents) and every record about the events those records and articles are about (graph walk)
+            hy = self.graph_rag_search(query, k=6, scope="la2028", as_of=as_of)
+            return Observation("source_records", hy.summary, hy.evidence, hy.found, hy.data, hy.ms, hy.context_tokens)
         else:
             r = self.tg.query("list_sources", {"published_before": str(published_before or "")})
             recs = [_attrs(v) for v in r[0]["records"]]
         recs.sort(key=lambda x: (str(x.get("published_utc") or ""), x.get("id", "")))
-        ev, lines = [], []
-        for x in recs:
-            tier = int(x.get("tier") or source_tier(x.get("source", "")))
-            prov = sorted({m.lower() for m in PROVISIONAL_RE.findall(x.get("title", "") + " " + x.get("body", ""))})
-            text = ((f"[{x['relation']}] " if x.get("relation") else "") +
-                    f"source: {x['source']} (tier {tier}: {TIER_LABELS.get(tier, '')}); published: {x['published']}"
-                    f" [UTC {x.get('published_utc', '')}]" + (f"; provisional wording: {', '.join(prov)}" if prov else "")
-                    + f"; {x['body']}")
-            e = self._ev("source", x["id"], text, x.get("title"))
-            ev.append(e)
-            lines.append(f"[{e.id}] {x['id']} | {x['title']} | {text[:900]}")
+        ev, lines = self._record_items(recs, as_of)
         summ = ("".join(f"[{a.id}] EVENT ARTICLE {a.doc_id} | {a.text}\n" for a in article) +
                 f"{len(recs)} source record(s), in publication-time order (tier 1 = most authoritative):\n" +
                 "\n".join(lines))
         ev = article + ev
         return Observation("source_records", summ, ev, bool(ev), recs, (time.time() - t0) * 1000,
                            sum(len(e.text) for e in ev) // 4)
+
+    def _record_items(self, recs: list[dict], as_of: str = "") -> tuple[list[Evidence], list[str]]:
+        """Evidence items and summary lines for source records, in the order given."""
+        ev, lines = [], []
+        for x in recs:
+            tier = int(x.get("tier") or source_tier(x.get("source", "")))
+            text = ((f"[{x['relation']}] " if x.get("relation") else "") +
+                    f"source: {x['source']} (tier {tier}: {TIER_LABELS.get(tier, '')}); published: {x['published']}"
+                    f" [UTC {x.get('published_utc', '')}]" + "".join(f"; {f}" for f in record_flags(x, as_of)) +
+                    f"; {x['body']}")
+            e = self._ev("source", x["id"], text, x.get("title"))
+            ev.append(e)
+            lines.append(f"[{e.id}] {x['id']} | {x['title']} | {text[:900]}")
+        return ev, lines
 
     @lru_cache(maxsize=1)
     def _event_index(self) -> dict:
@@ -768,6 +836,51 @@ class Toolbox:
         return self._hits(self.tg.query("chunk_search", {"qv": embed_query(query), "k": int(k)}),
                           "similarity_search", t0, max_chars)
 
+    def graph_rag_search(self, query: str, k: int = 6, scope: str = "", as_of: str = "",
+                         max_chars: int = 600) -> Observation:
+        """Hybrid GraphRAG retrieval in ONE installed GSQL query (hybrid_search): TigerGraph's native vector search
+        (HNSW) finds the passages most similar to the query, and the same query walks the graph from them: passage ->
+        its document -> the event the document describes or is a source record about -> every source record about
+        that event. scope: '' (whole corpus), 'la2028' (LA 2028 articles and records), 'records' (records only).
+        Returns the passages, the events reached, and the source records in publication-time order with tiers."""
+        t0 = time.time()
+        prefix = SCOPES.get(str(scope or "").lower(), "")
+        r = self.tg.query("hybrid_search", {"qv": embed_query(query), "k": int(k), "id_prefix": prefix})
+        dist = r[1]["distances"] if len(r) > 1 else {}
+        hits = sorted((_attrs(h) for h in r[0]["hits"]), key=lambda h: dist.get(h["id"], 1))
+        events = sorted((_attrs(e) for e in r[2]["events"]), key=lambda e: e.get("best", 9))
+        recs = sorted((_attrs(x) for x in r[3]["records"]),
+                      key=lambda x: (str(x.get("published_utc") or ""), x.get("id", "")))
+        rec_docs = {x["id"] for x in recs}
+        ev, out = [], []
+        for h in hits:
+            if h["doc_id"] in rec_docs:      # a record hit is shown once, as a record (with source, time and tier)
+                continue
+            x = self._ev(f"chunk:{h['id']}", h["doc_id"], h["text"][:max_chars])
+            ev.append(x)
+            out.append(f"[{x.id}] ({x.title}) {x.text}")
+        ev_events = []
+        for e in events[:6]:
+            x = self._event_fact(e)
+            x.text += f" (reached via {'; '.join(sorted(e.get('via', [])))[:120]})"
+            ev_events.append(x)
+        for x in recs:
+            via = sorted(x.get("via", []))
+            x["relation"] = "passage hit" if "passage hit" in via else \
+                "about " + ", ".join(v.replace("about event ", "") for v in via)[:60]
+        rec_ev, rec_lines = self._record_items(recs, as_of)
+        summ = ("Vector search + graph walk in TigerGraph (hybrid_search" + (f", scope {scope}" if prefix else "") +
+                f"): {len(hits)} passage hit(s), {len(events)} event(s) reached, {len(recs)} source record(s).\n"
+                + ("Source records (publication-time order; tier 1 = most authoritative):\n" + "\n".join(rec_lines)
+                   + "\n" if rec_lines else "")
+                + ("Events reached:\n" + "\n".join(f"[{x.id}] {x.doc_id} | {x.text}" for x in ev_events) + "\n"
+                   if ev_events else "")
+                + ("Passages:\n" + "\n".join(out) if out else ""))
+        allev = ev + ev_events + rec_ev
+        return Observation("graph_rag_search", summ.strip(), allev, bool(allev),
+                           {"hits": hits, "events": events, "records": recs}, (time.time() - t0) * 1000,
+                           sum(len(x.text) for x in allev) // 4)
+
     def scoped_similarity(self, query: str, doc_ids: list[str], k: int = 4, max_chars: int = 1400) -> Observation:
         t0 = time.time()
         return self._hits(self.tg.query("chunk_search_in_docs", {"qv": embed_query(query), "doc_ids": list(doc_ids),
@@ -825,8 +938,11 @@ TOOL_SPECS = {   # what the orchestrator sees: signature -> what comes back (kep
                                 "of one event: count and gold medallist per year, max/min",
     "athlete_medals": "(name) -> an athlete's medal events and counts",
     "fact_history": "(event_id) -> versions of an event's facts: official record, result changes, conflicts",
-    "source_records": "(event_id='', published_before='') -> event article + its source records (time order, "
-                      "tier 1 official > 2 operational > 3 news > 4 informal); without event_id: all records",
+    "source_records": "(event_id='', as_of='') -> event article + its source records (time order, tier 1 official "
+                      "> 2 operational > 3 news > 4 informal; flags: provisional, refers to older data, after as_of); "
+                      "without event_id: the records closest to the question and every record about their events",
+    "graph_rag_search": "(query, k=6, scope=''|'la2028'|'records') -> TigerGraph vector search + graph walk in one "
+                        "query: passages, the events they lead to, and every source record about those events",
     "film_facts": "(title='', person='', role='', year_from=-1, year_to=-1, ratio_below=0, ratio_above=0) -> films: "
                   "release, director, cast, music, budget, gross, gross/budget (filters computed in code)",
     "office_succession": "(name='', office='') -> offices held, terms, predecessor, successor",

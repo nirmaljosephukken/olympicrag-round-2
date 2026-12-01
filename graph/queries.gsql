@@ -19,6 +19,38 @@ CREATE OR REPLACE QUERY chunk_search_in_docs(LIST<FLOAT> qv, SET<STRING> doc_ids
   PRINT @@dist AS distances;
 }
 
+// Hybrid GraphRAG retrieval in one query: native vector search, then a graph walk from the hit passages.
+// hit Chunk -HAS_CHUNK- Doc; a Doc that is a source record -HAS_RECORD- SourceRecord -ABOUT_EVENT- Event;
+// a Doc that is an event article -DESCRIBES- Event; then every SourceRecord -ABOUT_EVENT- of the events reached.
+// So a question that names only a blog or a newsletter still reaches the event, its article and the official records.
+// id_prefix (optional) restricts the vector search to documents whose id starts with it, e.g. the LA 2028 documents.
+CREATE OR REPLACE QUERY hybrid_search(LIST<FLOAT> qv, INT k, STRING id_prefix) FOR GRAPH @GRAPH@ SYNTAX v3 {
+  MapAccum<VERTEX, FLOAT> @@dist;
+  SetAccum<STRING> @via;
+  MinAccum<FLOAT> @best;
+  IF id_prefix == "" THEN
+    R = vectorSearch({Chunk.emb}, qv, k, {distance_map: @@dist});
+  ELSE
+    C = {Chunk.*};
+    C = SELECT c FROM C:c WHERE c.doc_id LIKE id_prefix + "%";
+    R = vectorSearch({Chunk.emb}, qv, k, {candidate_set: C, distance_map: @@dist});
+  END;
+  D = SELECT d FROM R:c -(HAS_CHUNK)- Doc:d ACCUM d.@via += c.id, d.@best += @@dist.get(c);
+  HR = SELECT r FROM D:d -(HAS_RECORD)- SourceRecord:r ACCUM r.@via += "passage hit", r.@best += d.@best;
+  E1 = SELECT e FROM HR:r -(ABOUT_EVENT)- Event:e ACCUM e.@via += "record " + r.id, e.@best += r.@best;
+  E2 = SELECT e FROM D:d -(DESCRIBES)- Event:e ACCUM e.@via += "article hit", e.@best += d.@best;
+  E = E1 UNION E2;
+  WR = SELECT r FROM E:e -(ABOUT_EVENT)- SourceRecord:r ACCUM r.@via += "about event " + e.id;
+  REC = HR UNION WR;
+  PRINT R[R.id AS id, R.doc_id AS doc_id, R.text AS text] AS hits;
+  PRINT @@dist AS distances;
+  PRINT E[E.title AS title, E.sport AS sport, E.year AS year, E.venue AS venue, E.competitors AS competitors,
+          E.nations AS nations, E.gold AS gold, E.silver AS silver, E.bronze AS bronze, E.@via AS via,
+          E.@best AS best] AS events;
+  PRINT REC[REC.title AS title, REC.source AS source, REC.published AS published, REC.published_utc AS published_utc,
+            REC.tier AS tier, REC.tier_label AS tier_label, REC.body AS body, REC.@via AS via] AS records;
+}
+
 // ---------- document retrieval ----------
 CREATE OR REPLACE QUERY doc_chunks(STRING doc_id, INT max_idx) FOR GRAPH @GRAPH@ {
   S = {Doc.*};

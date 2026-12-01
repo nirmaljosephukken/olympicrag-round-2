@@ -87,6 +87,10 @@ class FakeTG:
         """No vectors offline: an empty result with the real query's shape."""
         return [{"hits": []}, {"distances": {}}]
 
+    def q_hybrid_search(self, qv, k, id_prefix):
+        """No vectors offline: an empty result with the real query's shape (hits, distances, events, records)."""
+        return [{"hits": []}, {"distances": {}}, {"events": []}, {"records": []}]
+
     def q_text_search(self, needle, lim):
         out = []
         for c in self.chunks():

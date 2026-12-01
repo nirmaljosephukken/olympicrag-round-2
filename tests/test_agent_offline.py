@@ -109,7 +109,7 @@ def test_auto_search_plan_uses_names_and_short_forms():
     plan = pipelines.auto_search_plan("Why was Jonas Halvorsen absent from the 1996 sprint final?", set())
     assert ("text_search", {"phrase": "Jonas Halvorsen", "k": 4}) in plan
     assert ("text_search", {"phrase": "Halvorsen", "k": 4}) in plan
-    assert plan[-2][0] == "similarity_search" and plan[-1][0] == "source_records"
+    assert plan[-2][0] == "graph_rag_search" and plan[-1][0] == "source_records"
     assert pipelines.auto_search_plan("Who won?", {"similarity_search", "source_records"}) == []
 
 

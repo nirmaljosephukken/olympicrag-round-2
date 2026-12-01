@@ -196,15 +196,22 @@ def link_records(records: list[dict], events: list["Event"]) -> None:
     for e in events:
         by_year.setdefault(e.year, []).append(e)
     phrase = lambda p, t: bool(p) and re.search(r"(?<![a-z0-9])" + re.escape(p) + r"(?![a-z0-9])", t) is not None
+    metre = lambda t: re.sub(r"\b(\d+) m\b", r"\1 metre", t)   # '10 m air pistol' names the '10 metre' event
+    # a form of the sport's name: 'shooters' for shooting, 'archers' for archery, 'cyclists' for cycling
+    # (one-word sport names only: the first word of 'table tennis' or 'beach volleyball' is not a form of the sport)
+    stem = lambda sport: re.sub(r"(ing|ery|y)$", "", norm(sport))
+    sport_form = lambda sport, t: " " not in norm(sport) and len(stem(sport)) >= 3 and \
+        re.search(r"(?<![a-z0-9])" + re.escape(stem(sport)), t)
     for r in records:
-        tn, bn = norm(r["title"]), norm(r.get("body", ""))
+        tn, bn = metre(norm(r["title"])), metre(norm(r.get("body", "")))
         ctx = tn + " " + bn
         ys = [int(y) for y in re.findall(r"\b(19\d\d|20\d\d)\b", r["title"])]
         if not ys and r.get("published_utc"):
             ys = [int(r["published_utc"][:4])]
         pool = by_year.get(ys[0], []) if ys else []
         # sports named anywhere in the record (the sport name or a form of it, e.g. 'archery', 'cycling')
-        mentions = lambda e: phrase(norm(e.sport), ctx) or (bool(e.venue) and phrase(norm(e.venue), ctx))
+        mentions = lambda e: phrase(norm(e.sport), ctx) or bool(sport_form(e.sport, ctx)) or \
+            (bool(e.venue) and phrase(norm(e.venue), ctx))
         cands, how = [], ""
         for where, text, need_sport in (("title", tn, False), ("text", bn, True)):
             cands = [e for e in pool if phrase(norm(e.event), text)]

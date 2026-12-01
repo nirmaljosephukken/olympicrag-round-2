@@ -54,6 +54,11 @@ def _contains(text: str, item: str) -> bool:
         return False
     if re.search(r"(?<![a-z0-9])" + re.escape(i) + r"(?![a-z0-9])", t):
         return True
+    # a passage that starts mid-word (chunks overlap, so 'Soviet Union' can open a chunk as 'oviet Union')
+    # (the passage's first line may be its '[Title]', so every line start is tried)
+    starts = [norm(line) for line in str(text).split("\n")[:3]]
+    if any(len(i) - k >= 5 and re.match(re.escape(i[k:]) + r"(?![a-z0-9])", s) for k in (1, 2, 3) for s in starts):
+        return True
     return len(_squash(item)) >= 6 and _squash(item) in _squash(text)  # team names stored run together
 
 
@@ -64,7 +69,13 @@ according because after before during while although though on in at of for from
 who whom why how what than so then also official officially provisional unverified confirmed status answer note notes utc
 pdt pst cet est gmt corpus source sources record records event events team teams it's he's she's we i you our we're
 january february march april may june july august september october november december monday tuesday wednesday thursday
-friday saturday sunday mr mrs ms dr jr sr st""".split())
+friday saturday sunday mr mrs ms dr jr sr st
+consequently therefore thus hence instead meanwhile moreover furthermore nevertheless nonetheless overall later earlier
+since until despite whether such likewise similarly additionally finally first second third fourth initially originally
+subsequently eventually ultimately accordingly otherwise rather still yet even indeed specifically notably importantly
+neither either nor unlike instead regarding following prior given based""".split())
+# a single capitalised word that opens a sentence and ends in -ly ('Consequently', 'Officially') is an adverb, not a name
+SENTENCE_ADVERB = re.compile(r"(?:^|[.!?:;]\s+)([A-Z][a-z]+ly)\b")
 NAME_RE = re.compile(r"[A-ZÀ-ÖØ-Þ][\w'’.\-]*(?:\s+(?:(?:de|da|del|der|di|du|van|von|la|le|bin|al|y|of|the)\s+)?"
                      r"[A-ZÀ-ÖØ-Þ][\w'’.\-]*)*")
 NUM_RE = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
@@ -73,7 +84,10 @@ NUM_RE = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
 def names_in(answer: str) -> list[str]:
     """Runs of capitalised words, minus generic words (a run made only of generic words is dropped)."""
     out = []
+    adverbs = {m.start(1) for m in SENTENCE_ADVERB.finditer(answer or "")}
     for m in NAME_RE.finditer(answer or ""):
+        if m.start() in adverbs and len(m.group(0).split()) == 1:
+            continue
         words = [w for w in m.group(0).split() if norm(w) and norm(w) not in GENERIC]
         if words and any(re.match(r"[A-ZÀ-ÖØ-Þ]", w) for w in words):
             out.append(" ".join(words))
