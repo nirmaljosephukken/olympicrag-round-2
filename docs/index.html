@@ -107,6 +107,8 @@
   .flow-pulse { stroke:var(--accent); stroke-width:2; fill:none; stroke-dasharray:6 10; animation:dash 1.8s linear infinite; opacity:.8; }
   @keyframes dash { to { stroke-dashoffset:-32; } }
   @media (prefers-reduced-motion: reduce){ .flow-pulse { animation:none; } }
+  svg .halo { paint-order:stroke; stroke:var(--surface-1); stroke-width:5px; stroke-linejoin:round; }
+  .diagram { overflow-x:auto; } @media (max-width:700px){ .diagram svg { min-width:760px; } .diagram::after { content:"scroll sideways for the full diagram"; display:block; font-size:12px; color:var(--text-muted); margin-top:6px; } }
   .tag { font-size:10.5px; font-weight:700; letter-spacing:.05em; }
   .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--text-secondary); margin:6px 0 0; }
   .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
@@ -180,11 +182,11 @@
 
   <h2>Layer 1 · the graph</h2>
   <p class="sec-sub">Infoboxes, source-record headers and text are turned into typed vertices and edges by code; no LLM extracts facts, so no edge is invented. Hover a node for its count.</p>
-  <div class="card"><svg id="schema" viewBox="0 0 1140 430" width="100%" role="img" aria-label="Graph schema"></svg></div>
+  <div class="card diagram"><svg id="schema" viewBox="0 0 1140 430" width="100%" role="img" aria-label="Graph schema"></svg></div>
 
   <h2>Layer 2 · the agent loop</h2>
   <p class="sec-sub">How a question reaches a conclusion. The orchestrator sees the question, the tools and the evidence so far, and chooses one action per turn. Every proposed answer passes through code checks; a rejected answer goes back with the reason.</p>
-  <div class="card"><svg id="loop" viewBox="0 0 1140 405" width="100%" role="img" aria-label="Agent loop flowchart"></svg></div>
+  <div class="card diagram"><svg id="loop" viewBox="0 0 1140 440" width="100%" role="img" aria-label="Agent loop flowchart"></svg></div>
 
   <h2>Layer 3 · what the checks enforce</h2>
   <div class="cols">
@@ -300,11 +302,11 @@ function drawSchema() {
   E.forEach(([a, b, name]) => { const [x1, y1] = N[a], [x2, y2] = N[b];
     const p = el("line", {x1, y1, x2, y2, stroke: css("--line-2"), "stroke-width": 2}, s);
     const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-    const t = txt(s, mx, my - 5, name, "s", "middle"); t.setAttribute("fill", css("--text-muted")); t.setAttribute("font-size", "10.5");
+    const t = txt(s, mx, my + 4, name, "s halo", "middle"); t.setAttribute("fill", css("--text-muted")); t.setAttribute("font-size", "10.5");
     hover(p, `<b>${name}</b><br>${fmt(e[name])} edges`); });
   // self loops (edition chain, succession)
   const loop = (n, name, label) => { const [x, y] = N[n]; const p = el("path", {d: `M${x + 40},${y - 18} C${x + 120},${y - 70} ${x + 120},${y + 20} ${x + 58},${y + 6}`, fill: "none", stroke: css("--tg"), "stroke-width": 2, "marker-end": "url(#ah)"}, s);
-    txt(s, x + 112, y - 34, label, "s").setAttribute("fill", css("--tg")); hover(p, `<b>${name}</b><br>${fmt(e[name])} edges`); };
+    txt(s, x + 112, y - 34, label, "s halo").setAttribute("fill", css("--tg")); hover(p, `<b>${name}</b><br>${fmt(e[name])} edges`); };
   loop("Event", "NEXT_EDITION", "next / previous edition");
   loop("OfficeTerm", "NEXT_TERM", "next term");
   Object.entries(N).forEach(([n, [x, y]]) => {
@@ -317,26 +319,26 @@ function drawSchema() {
     hover(g, `<b>${n}</b><br>${fmt(v[n])} vertices`);
   });
   const note = (x, y, s1) => { const t = txt(s, x, y, s1, "s"); t.setAttribute("fill", css("--text-muted")); };
-  note(870, 30, "films & officeholders (infoboxes)"); note(150, 305, "SourceRecord = an LA 2028 record: source, time, tier");
+  note(870, 30, "films & officeholders (infoboxes)"); note(14, 422, "SourceRecord = an LA 2028 record: source, time, tier");
 }
 
 function drawLoop() {
   const s = $("#loop"); s.innerHTML = ""; defs(s);
   const B = (x, y, w, h, t, sub, kind, tag) => node(s, x, y, w, h, t, sub, kind, tag);
-  B(10, 150, 150, 80, "Question", ["free text"], "code");
-  B(190, 135, 175, 110, "Entity linker", ["years, sports, venues,", "events, people, films"], "code", "CODE");
-  B(395, 120, 190, 140, "Orchestrator", ["question + tools +", "evidence so far →", "next tool, or", "final answer"], "llm", "LLM");
+  B(10, 170, 150, 80, "Question", ["free text"], "code");
+  B(190, 155, 175, 110, "Entity linker", ["years, sports, venues,", "events, people, films"], "code", "CODE");
+  B(395, 140, 190, 140, "Orchestrator", ["question + tools +", "evidence so far →", "next tool, or", "final answer"], "llm", "LLM");
   B(395, 6, 190, 100, "Graph tool", ["one or a few", "TigerGraph queries"], "tg", "TIGERGRAPH");
   B(635, 16, 200, 80, "Evidence ledger", ["[E1] [E2] … with doc ids"], "code");
-  B(625, 150, 200, 110, "Checks", ["grounding · medal role", "completeness · status"], "code", "CODE");
-  B(625, 290, 220, 104, "Min. search", ["names, similarity, records", "before not_in_corpus"], "code", "CODE");
-  B(880, 150, 250, 110, "Released answer", ["answered / partial /", "not_in_corpus + citations", "+ explanation + trace"], "code", "OUTPUT");
-  arrow(s, "M162,190 L188,190"); arrow(s, "M367,190 L393,190");
-  arrow(s, "M455,118 L455,108"); arrow(s, "M587,56 L633,56"); arrow(s, "M735,98 C735,112 560,105 540,118");
-  arrow(s, "M587,200 L623,200"); arrow(s, "M827,205 L878,205");
-  arrow(s, "M680,262 C640,300 560,300 520,262", true); txt(s, 590, 318, "rejected: reason → retry", "s", "middle");
-  arrow(s, "M780,262 L780,288");
-  txt(s, 610, 108, "observation", "s", "middle");
+  B(625, 160, 200, 110, "Checks", ["grounding · medal role", "completeness · status"], "code", "CODE");
+  B(735, 322, 230, 104, "Min. search", ["names, similarity, records", "before not_in_corpus"], "code", "CODE");
+  B(880, 160, 250, 110, "Released answer", ["answered / partial /", "not_in_corpus + citations", "+ explanation + trace"], "code", "OUTPUT");
+  arrow(s, "M162,210 L188,210"); arrow(s, "M367,210 L393,210");
+  arrow(s, "M455,138 L455,108"); arrow(s, "M587,56 L633,56"); arrow(s, "M735,98 C735,126 560,116 540,138");
+  txt(s, 745, 122, "observation", "s halo");
+  arrow(s, "M587,215 L623,215"); arrow(s, "M827,215 L878,215");
+  arrow(s, "M680,272 C650,338 550,338 520,282"); txt(s, 600, 352, "rejected: reason → retry", "s", "middle");
+  arrow(s, "M790,272 L790,320");
 }
 
 /* ------------------------------------------------ layers */
@@ -376,12 +378,14 @@ function kpis() {
 
 /* ------------------------------------------------ charts */
 function hbar(svg, rows, opts) {   // rows: [{label, value, color, tip}]
-  svg.innerHTML = ""; const W = svg.clientWidth || 900, L = opts.left || 300, rowH = 30, top = 10, H = top + rows.length * rowH + 28;
+  svg.innerHTML = ""; const W = svg.clientWidth || 900, narrow = W < (opts.left || 300) * 2.6, L = narrow ? 4 : (opts.left || 300),
+    rowH = narrow ? 44 : 30, top = 10, H = top + rows.length * rowH + 28;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
   const max = opts.max || Math.max(...rows.map(r => r.value || 0)), sx = v => L + (W - L - 70) * v / max;
-  for (let t = 0; t <= max; t += opts.step) { el("line", {x1: sx(t), x2: sx(t), y1: top, y2: H - 22, class: "grid-line"}, svg); txt(svg, sx(t), H - 8, opts.tick(t), "axis-t", "middle"); }
-  rows.forEach((r, i) => { const y = top + i * rowH;
-    txt(svg, L - 10, y + 19, r.label, "lab", "end");
+  let step = opts.step; while ((W - L - 70) * step / max < 44) step *= 2;
+  for (let t = 0; t <= max; t += step) { el("line", {x1: sx(t), x2: sx(t), y1: top, y2: H - 22, class: "grid-line"}, svg); txt(svg, sx(t), H - 8, opts.tick(t), "axis-t", t ? "middle" : "start"); }
+  rows.forEach((r, i) => { const y = top + i * rowH + (narrow ? 16 : 0);
+    if (narrow) txt(svg, L, y + 1, r.label, "lab halo"); else txt(svg, L - 10, y + 19, r.label, "lab", "end");
     const b = el("rect", {x: L, y: y + 6, width: Math.max(2, sx(r.value || 0) - L), height: 18, rx: 4, fill: r.color, class: "bar"}, svg);
     txt(svg, sx(r.value || 0) + 6, y + 19, opts.fmt(r.value), "val");
     hover(b, r.tip); });
@@ -397,7 +401,21 @@ function drawResults() {
   const agent = R[0], gr = R.find(x => x.name.includes("GraphRAG")), rag = R.find(x => x.name.includes("RAG (") && !x.name.includes("Graph"));
   const series = [["Agentic GraphRAG", agent, css("--series-1")], ["GraphRAG", gr, css("--series-2")], ["RAG", rag, css("--series-3")]];
   const styles = Object.keys(agent.accuracy_by_style || {}).sort((a, b) => (agent.accuracy_by_style[b].accuracy_pct - (rag.accuracy_by_style[b]||{}).accuracy_pct) - (agent.accuracy_by_style[a].accuracy_pct - (rag.accuracy_by_style[a]||{}).accuracy_pct));
-  const svg = $("#styleChart"); svg.innerHTML = ""; const W = svg.clientWidth || 900, H = 300, L = 40, B = 60, top = 10;
+  const svg = $("#styleChart"); svg.innerHTML = ""; const W = svg.clientWidth || 900;
+  const wrap = (s, px) => s.split(" ").reduce((ls, w) => { const last = ls[ls.length - 1];
+    if (last && (last + " " + w).length * 6.8 <= px) ls[ls.length - 1] = last + " " + w; else ls.push(w); return ls; }, []);
+  if (W < 640) {   // phone width: one group per style, three horizontal bars under its name
+    const gh = 74, H = styles.length * gh + 26, L = 4, sx = v => L + (W - L - 52) * v / 100;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+    [0, 50, 100].forEach(t => { el("line", {x1: sx(t), x2: sx(t), y1: 0, y2: H - 20, class: "grid-line"}, svg); txt(svg, sx(t), H - 6, t + "%", "axis-t", t ? (t === 100 ? "end" : "middle") : "start"); });
+    styles.forEach((st, i) => { const y0 = i * gh;
+      txt(svg, L, y0 + 16, `${st} (${agent.accuracy_by_style[st].questions})`, "lab halo");
+      series.forEach(([name, run, c], j) => { const s = (run.accuracy_by_style || {})[st]; if (!s) return; const y = y0 + 24 + j * 15;
+        const b = el("rect", {x: L, y, width: Math.max(2, sx(s.accuracy_pct) - L), height: 12, rx: 3, fill: c, class: "bar"}, svg);
+        txt(svg, sx(s.accuracy_pct) + 5, y + 10, pct(s.accuracy_pct), "axis-t");
+        hover(b, `<b>${esc(st)}</b> · ${esc(name)}<br>${pct(s.accuracy_pct)} of ${s.questions} questions`); }); });
+  } else {
+  const H = 300, L = 40, B = 60, top = 10;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
   const gw = (W - L - 10) / styles.length, bw = Math.min(26, (gw - 18) / 3), sy = v => top + (H - top - B) * (1 - v / 100);
   [0, 25, 50, 75, 100].forEach(t => { el("line", {x1: L, x2: W - 6, y1: sy(t), y2: sy(t), class: "grid-line"}, svg); txt(svg, L - 6, sy(t) + 4, t + "%", "axis-t", "end"); });
@@ -406,8 +424,9 @@ function drawResults() {
       const x = gx + j * (bw + 2), y = sy(s.accuracy_pct), h = sy(0) - y;
       const b = el("rect", {x, y, width: bw, height: Math.max(1, h), rx: 4, fill: c, class: "bar"}, svg);
       hover(b, `<b>${esc(st)}</b> · ${esc(name)}<br>${pct(s.accuracy_pct)} of ${s.questions} questions`); });
-    const words = st.split(" "); words.reduce((acc, w, k) => { txt(svg, L + i * gw + gw / 2, H - B + 18 + k * 14, w, "lab", "middle"); return acc; }, 0);
-    txt(svg, L + i * gw + gw / 2, H - B + 18 + words.length * 14, `(${agent.accuracy_by_style[st].questions})`, "axis-t", "middle"); });
+    const lines = wrap(st, gw - 8); lines.forEach((w, k) => txt(svg, L + i * gw + gw / 2, H - B + 18 + k * 14, w, "lab", "middle"));
+    txt(svg, L + i * gw + gw / 2, H - B + 18 + lines.length * 14, `(${agent.accuracy_by_style[st].questions})`, "axis-t", "middle"); });
+  }
   $("#styleLegend").innerHTML = series.map(([n, , c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("");
   // tokens per correct, citation recall
   const three = [["Agentic GraphRAG", agent, css("--series-1")], ["GraphRAG", gr, css("--series-2")], ["RAG", rag, css("--series-3")]];
@@ -424,22 +443,24 @@ function drawResults() {
     if (Math.abs((q.score_a || 0) - (q.score_b || 0)) >= 0.01) c.style.borderColor = css("--warn");
     hover(c, `<b>${esc(q.qid)}</b><br>run A ${q.score_a == null ? "–" : q.score_a.toFixed(2)} (${esc(q.status_a)})<br>run B ${q.score_b == null ? "–" : q.score_b.toFixed(2)} (${esc(q.status_b)})`); M.appendChild(c); });
   const pubAns = DATA.answers.filter(a => a.set === "public");
-  strip($("#latDist"), pubAns.map(a => ({v: a.latency_ms / 1000, q: a.qid})), "s", 5);
-  strip($("#tokDist"), pubAns.map(a => ({v: (a.input_tokens + a.output_tokens) / 1000, q: a.qid})), "k tokens", 5);
+  strip($("#latDist"), pubAns.map(a => ({v: a.latency_ms / 1000, q: a.qid})), "s", 5, "seconds per question");
+  strip($("#tokDist"), pubAns.map(a => ({v: (a.input_tokens + a.output_tokens) / 1000, q: a.qid})), "k tokens", 5, "thousand tokens per question");
   $("#runsTable").innerHTML = `<table><tr><th>Run</th><th>Code</th><th class="n">Accuracy</th><th class="n">Full credit</th><th class="n">Status right</th><th class="n">Citations P / R</th><th class="n">Tokens / q</th><th class="n">Tokens / correct</th><th class="n">Latency p50 / p95</th></tr>` +
     R.map(r => `<tr><td>${esc(r.name)}</td><td><code>${esc(r.code)}</code></td><td class="n">${pct(r.accuracy_pct)}</td><td class="n">${fmt(r.full_credit)}</td><td class="n">${fmt(r.status_matches)}</td><td class="n">${(r.citation_precision_avg||0).toFixed(2)} / ${(r.citation_recall_avg||0).toFixed(2)}</td><td class="n">${fmt(r.tokens_per_question_avg)}</td><td class="n">${fmt(r.tokens_per_correct_answer)}</td><td class="n">${r.latency_ms_p50 ? (r.latency_ms_p50/1000).toFixed(1) + " / " + (r.latency_ms_p95/1000).toFixed(1) + " s" : "–"}</td></tr>`).join("") +
     `</table><p class="small muted">Latency depends on Gemini's free tier, which varies 5-10x by time of day: a hung Gemini call is abandoned after 20 s and retried on another key (before the final run the limit was 45 s, which put the previous final run's p95 at 72 s). Rate-limit waits happen before a question starts and are not in these times.</p>`;
 }
 
-function strip(svg, pts, unit, step) {   // one dot per question on a value axis, with the median marked
-  svg.innerHTML = ""; const W = svg.clientWidth || 500, H = 96, L = 14, R = 14, max = Math.ceil(Math.max(...pts.map(p => p.v)) / step) * step;
+function strip(svg, pts, unit, step, axis) {   // one dot per question on a value axis, with the median marked
+  svg.innerHTML = ""; const W = svg.clientWidth || 500, H = 112, L = 14, R = 14, max = Math.ceil(Math.max(...pts.map(p => p.v)) / step) * step;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
   const sx = v => L + (W - L - R) * v / max, sorted = pts.map(p => p.v).sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)];
-  for (let t = 0; t <= max; t += step) { el("line", {x1: sx(t), x2: sx(t), y1: 10, y2: H - 22, class: "grid-line"}, svg); txt(svg, sx(t), H - 6, t + (t === max ? " " + unit : ""), "axis-t", "middle"); }
-  pts.forEach((p, i) => { const c = el("circle", {cx: sx(p.v), cy: 22 + (i % 5) * 10, r: 4.5, fill: css("--series-1"), stroke: css("--surface-1"), "stroke-width": 2}, svg);
+  for (let t = 0; t <= max; t += step) { el("line", {x1: sx(t), x2: sx(t), y1: 22, y2: H - 38, class: "grid-line"}, svg); txt(svg, sx(t), H - 24, t, "axis-t", "middle"); }
+  txt(svg, W - R, H - 6, axis, "axis-t", "end");
+  pts.forEach((p, i) => { const c = el("circle", {cx: sx(p.v), cy: 30 + (i % 5) * 10, r: 4.5, fill: css("--series-1"), stroke: css("--surface-1"), "stroke-width": 2}, svg);
     hover(c, `<b>${esc(p.q)}</b><br>${p.v.toFixed(1)} ${unit}`); });
-  el("line", {x1: sx(med), x2: sx(med), y1: 8, y2: H - 22, stroke: css("--text-primary"), "stroke-width": 2}, svg);
-  txt(svg, sx(med) + 4, 12, "median " + med.toFixed(1) + " " + unit, "val");
+  el("line", {x1: sx(med), x2: sx(med), y1: 18, y2: H - 38, stroke: css("--text-primary"), "stroke-width": 2}, svg);
+  const right = sx(med) > W * 0.6;
+  txt(svg, sx(med) + (right ? -4 : 4), 13, "median " + med.toFixed(1) + " " + unit, "val", right ? "end" : "start");
 }
 
 /* ------------------------------------------------ answer view */
