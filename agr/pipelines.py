@@ -22,7 +22,7 @@ from agr.llm import generate, approx_tokens
 from agr.parse import norm
 from agr import grounding
 from agr.tg import take_transports, take_calls
-from agr.tools import Toolbox, Observation, Evidence, TOOL_SPECS, as_of_date
+from agr.tools import Toolbox, Observation, Evidence, TOOL_SPECS, as_of_date, mentioned_dates
 
 
 # ----------------------------------------------------------------------------- harness
@@ -247,7 +247,7 @@ ANSWER_RULES = """Answer rules:
   items may be combined). Evidence ids (E3) go in "citations", never in the answer text. Write names as the
   evidence writes them (a nation given as a code such as JPN stays JPN, not a country name you supply).
 - Answer what is asked, completely: a list holds every item the evidence supports and nothing else, each labelled
-  (year, event, medal, winner; when listing medals, state the medal type on every item); a count gives the number
+  (year, event, medal, winner; when listing medals or titles, state the medal type on every item: a title is gold); a count gives the number
   and what was counted; write numbers as digits (8, not eight);
   a "why" question gives the reason the evidence states.
 - When sources disagree, or the question asks whether one source supersedes or establishes something, name the
@@ -377,11 +377,12 @@ Choose the most useful next action. If the entity linker lists events, start fro
 (event_profile, source_records) before any text search. Use the tool that computes what is asked; never count, rank or do arithmetic
 yourself: repeat_winners (same event won at several Games), participation_by_edition (one event across Games),
 rank_events (events of one Games by nations/competitors), medal_table (medals per nation, with winners),
-athlete_medals (one athlete's medals), film_facts (films; ratio filters), office_succession (politicians).
+athlete_medals (one athlete's medals), athlete_leaders (who won the most / N or more golds at one Games),
+film_facts (films; ratio filters), office_succession (politicians; term lengths computed).
 Chains ("held immediately before/after", "two Games earlier"): multi_hop. Changed results: fact_history.
 LA 2028 results, incidents, times, venues, entries: source_records(event_id) gives the event article plus every
-source record about it, in time order with tiers; use it before answering. When the question names a record (a blog,
-newsletter, log, screen, directory ...) but no event, source_records() without event_id or graph_rag_search(query,
+source record about it, in time order with tiers; use it before answering. When the question names a record or a claim (a blog,
+newsletter, bulletin, headline, claim, log, screen, directory ...) but no event, source_records() without event_id or graph_rag_search(query,
 scope='la2028') finds the record and walks to its event and every other record about it. For "as of <date>" use the
 record effective at that date (flag: published by / AFTER the 'as of' date). Reasons ("why"): read_document /
 text_search / graph_rag_search. A name not found by a graph tool may be mentioned inside another article: text_search.
@@ -401,7 +402,7 @@ Reply with JSON only:
 TOOL_FAMILY = {"entity_linker": "link", "graph_search": "graph", "venue_events": "graph", "event_profile": "graph",
                "edition_hop": "graph", "aggregate": "graph", "athlete_medals": "graph",
                "similarity_search": "vector", "scoped_similarity": "vector", "read_document": "document",
-               "graph_rag_search": "vector",
+               "graph_rag_search": "vector", "athlete_leaders": "graph",
                "find_documents": "document", "fact_history": "graph", "multi_hop": "graph", "source_records": "source",
                "repeat_winners": "graph", "participation_by_edition": "graph", "medal_table": "graph",
                "film_facts": "graph", "office_succession": "graph", "rank_events": "graph", "text_search": "document"}
@@ -475,6 +476,7 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
     h.observe("entity_linker", "link", {"question": question}, link)
     history: list[tuple[str, bool]] = [(f"step 1 entity_linker -> {link.summary}", False)]
     as_of = as_of_date(question)
+    tb.on_dates = tuple(d for _, d in mentioned_dates(question, 2028))   # records published on a date it names
     if as_of:
         history.append((f"time cutoff read from the question: as of {as_of} (pass as_of to source_records)", False))
     plan_given = False

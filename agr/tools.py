@@ -118,7 +118,26 @@ def as_of_date(question: str) -> str:
     return ds[0][1] if ds else ""
 
 
-def record_flags(x: dict, as_of: str = "") -> list[str]:
+def term_years(start: str, end: str) -> float | None:
+    """Length of a term in years from its start and end dates as written ('January 8, 1977', '8 January 1977',
+    or a year alone); None when either date cannot be read."""
+    from datetime import datetime
+
+    def parse(s: str):
+        s = re.sub(r"\[.*?\]|\(.*?\)", "", str(s or "")).strip(" ,.")
+        for fmt in ("%B %d, %Y", "%d %B %Y", "%B %Y", "%Y"):
+            try:
+                return datetime.strptime(s, fmt)
+            except ValueError:
+                continue
+        return None
+    a, b = parse(start), parse(end)
+    if not a or not b or b < a:
+        return None
+    return round((b - a).days / 365.25, 1)
+
+
+def record_flags(x: dict, as_of: str = "", on_dates: tuple = ()) -> list[str]:
     """Code-computed notes on one source record, to help weigh it against the others (no LLM): provisional wording
     (or, in a final / confirming record, wording that only refers to an earlier provisional version), dates it
     mentions that are before its own publication (it may repeat older data), and whether it was published after the
@@ -136,6 +155,8 @@ def record_flags(x: dict, as_of: str = "") -> list[str]:
             older.append("the previous day")
         if older:
             flags.append("mentions earlier dates: " + ", ".join(dict.fromkeys(older)))
+        if pub in on_dates:
+            flags.append("PUBLISHED ON A DATE THE QUESTION NAMES")
         if as_of and pub > as_of:
             flags.append(f"published AFTER the 'as of' date {as_of}")
         elif as_of:
@@ -158,7 +179,8 @@ class Toolbox:
 
     def _event_fact(self, e: dict) -> Evidence:
         parts = [f"{e.get('title')}"]
-        for k in ("venue", "date", "date_text", "competitors", "nations", "gold", "silver", "bronze"):
+        for k in ("venue", "date", "date_text", "competitors", "nations", "gold", "gold_noc", "silver", "silver_noc",
+                  "bronze", "bronze_noc"):
             if e.get(k) not in (None, "", -1):
                 parts.append(f"{k.replace('_text', '')}: {e[k]}")
         return self._ev("graph", e["id"], "; ".join(parts), e.get("title"))
@@ -591,6 +613,8 @@ class Toolbox:
         return Observation("source_records", summ, ev, bool(ev), recs, (time.time() - t0) * 1000,
                            sum(len(e.text) for e in ev) // 4)
 
+    on_dates: tuple = ()     # day-month dates the current question names (set by the agent loop), YYYY-MM-DD
+
     def _record_items(self, recs: list[dict], as_of: str = "") -> tuple[list[Evidence], list[str]]:
         """Evidence items and summary lines for source records, in the order given."""
         ev, lines = [], []
@@ -598,7 +622,7 @@ class Toolbox:
             tier = int(x.get("tier") or source_tier(x.get("source", "")))
             text = ((f"[{x['relation']}] " if x.get("relation") else "") +
                     f"source: {x['source']} (tier {tier}: {TIER_LABELS.get(tier, '')}); published: {x['published']}"
-                    f" [UTC {x.get('published_utc', '')}]" + "".join(f"; {f}" for f in record_flags(x, as_of)) +
+                    f" [UTC {x.get('published_utc', '')}]" + "".join(f"; {f}" for f in record_flags(x, as_of, self.on_dates)) +
                     f"; {x['body']}")
             e = self._ev("source", x["id"], text, x.get("title"))
             ev.append(e)
@@ -647,6 +671,34 @@ class Toolbox:
                       doc_id=",".join(i for g in reps for i in g["event_ids"]), title=f"repeat_winners({sport})",
                       text=text, keys={i: [g["athlete"]] for g in reps for i in g["event_ids"]})
         return Observation("repeat_winners", f"[{ev.id}] {text}", [ev], bool(rows), reps, (time.time() - t0) * 1000)
+
+    def athlete_leaders(self, year: int, season: str = "", sport: str = "", medal: str = "gold",
+                        min_count: int = 1) -> Observation:
+        """Athletes ranked by how many medals of one colour (default gold) they won at ONE Games (optionally one
+        sport), counted in code from the athlete_medal_rows query; team events count for every listed member."""
+        t0 = time.time()
+        sport, _ = self._split_sport(sport)
+        r = self.tg.query("athlete_medal_rows", {"sport_norm": norm(sport), "season": season or "",
+                                                 "medal": (medal or "").lower()})
+        board = []
+        for a in r[0]["athletes"] if r else []:
+            rows = [crossgames.parse_medal_row(x) for x in a["attributes"].get("rows", [])]
+            rows = [x for x in rows if x["year"] == int(year) and (not season or x["season"] == season)]
+            if rows:
+                board.append((a["attributes"]["name"], rows))
+        board.sort(key=lambda b: (-len(b[1]), norm(b[0])))
+        keep = [b for b in board if len(b[1]) >= max(1, int(min_count or 1))][:25]
+        self.counter += 1
+        text = (f"athletes by {medal or 'all'} medals at the {year} {season} Olympics"
+                + (f" ({sport})" if sport else "") + f", counted in code: {len(board)} athletes with one or more; "
+                + (f"{len(keep)} with {min_count} or more: " if int(min_count or 1) > 1 else "top: ")
+                + ("; ".join(f"{n} {len(rows)} ({', '.join(x['sport'] + ' ' + x['event'] for x in rows)})"
+                             for n, rows in keep) or "none"))
+        ev = Evidence(id=f"E{self.counter}", kind="aggregate",
+                      doc_id=",".join(x["event_id"] for _, rows in keep for x in rows),
+                      title=f"athlete_leaders({year} {season})", text=text,
+                      keys={x["event_id"]: [n] for n, rows in keep for x in rows})
+        return Observation("athlete_leaders", f"[{ev.id}] {text}", [ev], bool(board), keep, (time.time() - t0) * 1000)
 
     def participation_by_edition(self, event: str, sport: str = "", season: str = "",
                                  field: str = "nations") -> Observation:
@@ -821,13 +873,16 @@ class Toolbox:
         r = self.tg.query("office_succession", {"person_norm": norm(name),
                                                 "office_like": norm(re.sub(r"^\s*\d+(st|nd|rd|th)\s+", "", office or ""))})
         terms = sorted((_attrs(v) for v in r[0]["terms"]), key=lambda x: (x.get("start_year", 0), x.get("id", "")))
+        for x in terms:
+            x["years"] = term_years(x.get("term_start", ""), x.get("term_end", ""))
         ev, lines = [], []
         for x in terms[:40]:
             text = (f"{', '.join(x.get('holder', [])) or '?'}: {x.get('office') or 'office not named'}, "
                     f"{x.get('term_start') or '?'} to {x.get('term_end') or 'present/not stated'}; "
                     f"predecessor: {x.get('predecessor') or 'not stated'}; successor: {x.get('successor') or 'not stated'}"
                     + (f"; previous term: {', '.join(x['prev_term'])}" if x.get("prev_term") else "")
-                    + (f"; next term: {', '.join(x['next_term'])}" if x.get("next_term") else ""))
+                    + (f"; next term: {', '.join(x['next_term'])}" if x.get("next_term") else "")
+                    + (f"; length: {x['years']:.1f} years (computed from the dates)" if x["years"] is not None else ""))
             e = self._ev("graph", x.get("doc_id", ""), text)
             ev.append(e)
             lines.append(f"[{e.id}] {x['id']} | {text}")
@@ -951,6 +1006,8 @@ TOOL_SPECS = {   # what the orchestrator sees: signature -> what comes back (kep
     "participation_by_edition": "(event, sport='', season='', field='nations'|'competitors') -> every edition "
                                 "of one event: count and gold medallist per year, max/min",
     "athlete_medals": "(name) -> an athlete's medal events and counts",
+    "athlete_leaders": "(year, season='', sport='', medal='gold', min_count=1) -> athletes ranked by medals of one "
+                       "colour at ONE Games, with their events (counted in code)",
     "fact_history": "(event_id) -> versions of an event's facts: official record, result changes, conflicts",
     "source_records": "(event_id='', as_of='') -> event article + its source records (time order, tier 1 official "
                       "> 2 operational > 3 news > 4 informal; flags: provisional, refers to older data, after as_of); "

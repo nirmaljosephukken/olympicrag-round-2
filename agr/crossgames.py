@@ -99,7 +99,11 @@ def mentions_event(text: str, ev: dict) -> bool:
     import re
     t = re.sub(r"\b(\d+) m\b", r"\1 metre", norm(text))   # '10 m air pistol' names the '10 metre' event
     has = lambda p: bool(p) and re.search(r"(?<![a-z0-9])" + re.escape(p) + r"(?![a-z0-9])", t) is not None
-    if has(norm(ev.get("event", ""))) and has(norm(ev.get("sport", "")).split(" ")[0]):
+    name = norm(ev.get("event", ""))
+    if has(name) and has(norm(ev.get("sport", "")).split(" ")[0]):
+        return True
+    # a distinctive event name alone ("women s 25 metre pistol": 3+ words with a number) names the event
+    if has(name) and len(name.split()) >= 4 and any(w.isdigit() for w in name.split()):
         return True
     venue = norm(ev.get("venue", ""))
     if has(venue):

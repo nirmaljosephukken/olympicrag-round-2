@@ -23,3 +23,18 @@ def test_aggregate_citation_keeps_used_rows():
     assert h.cite(["E1"])[0]["doc_id"] == "D1,D2"
     h.res.answer = "Two nations won."
     assert h.cite(["E1"])[0]["doc_id"] == "D1,D2,D3"
+
+
+def test_term_years_and_record_date_flag():
+    from agr.tools import term_years, record_flags
+    assert term_years("January 8, 1977", "January 5, 1985") == 8.0
+    assert term_years("?", "1985") is None
+    x = {"title": "Bulletin", "body": "38 athletes competed.", "published": "2028-07-28 10:30 PDT"}
+    assert "PUBLISHED ON A DATE THE QUESTION NAMES" in record_flags(x, "", ("2028-07-28",))
+
+
+def test_distinctive_event_name_without_sport():
+    assert crossgames.mentions_event("Women's 25 metre pistol preparation area: 38 badges",
+                                     {"event": "Women's 25 metre pistol", "sport": "Shooting", "venue": ""})
+    assert not crossgames.mentions_event("Women's individual: pause",
+                                         {"event": "Women's individual", "sport": "Archery", "venue": ""})
