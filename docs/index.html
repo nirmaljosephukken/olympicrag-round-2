@@ -199,7 +199,7 @@
 
 <section id="results" class="hidden">
   <h2>Accuracy across runs</h2>
-  <p class="sec-sub">Strict fact-by-fact scoring against the published answers (partial credit per fact). An LLM judge re-scored the earlier fast-period run (06930bd) at 90.3% against 82.5% strict; the official score uses the organisers' key.</p>
+  <p class="sec-sub">Two question sets, shown apart: <b>Public</b> bars are the 50 published questions; <b>Held-out</b> bars are our own 39 questions with answers computed by code (a different set, so the two are not comparable with each other). The submitted run is <b>Public: final run (submitted)</b>; the hidden set is scored by the organisers. Strict fact-by-fact scoring against the published answers (partial credit per fact). An LLM judge re-scored the earlier fast-period run (06930bd) at 90.3% against 82.5% strict; the official score uses the organisers' key.</p>
   <p class="sec-sub" id="hoNote"></p>
   <div class="card chart"><svg id="runsChart" width="100%" role="img" aria-label="Accuracy by run"></svg></div>
 
@@ -366,8 +366,8 @@ function kpis() {
   const pubRuns = r.filter(x => x.name.startsWith("Public")).map(x => x.accuracy_pct);
   const avg = pubRuns.reduce((a, b) => a + b, 0) / (pubRuns.length || 1);
   const gr = r.find(x => x.name.includes("GraphRAG")) || {};
-  const items = [[pct(ho.accuracy_pct), `held-out questions, frozen code ${ho.code || ""} (answers computed by code; ${pct(r.find(x => x.name.startsWith("Held-out, earlier"))?.accuracy_pct)} on earlier code)`],
-    ["~" + avg.toFixed(0) + "%", `public questions, mean of ${pubRuns.length} full runs (${Math.min(...pubRuns).toFixed(1)}–${Math.max(...pubRuns).toFixed(1)}%)`],
+  const items = [[pct(pub.accuracy_pct), `public questions, submitted run (code ${pub.code || ""}); mean of ${pubRuns.length} full runs ~${avg.toFixed(0)}%`],
+    [pct(ho.accuracy_pct), `held-out questions (our own, answers computed by code), submitted code ${ho.code || ""}`],
     [pub.latency_ms_p50 ? (pub.latency_ms_p50 / 1000).toFixed(0) + " s" : "–", "median time per question, with every step traced"],
     [(avg / Math.max(gr.accuracy_pct || 1, rag.accuracy_pct || 1)).toFixed(1) + "×", `the accuracy of one-call baselines (GraphRAG ${pct(gr.accuracy_pct)}, RAG ${pct(rag.accuracy_pct)})`]];
   $("#hoNote").textContent = DATA.heldout_note || "";
@@ -392,11 +392,15 @@ function hbar(svg, rows, opts) {   // rows: [{label, value, color, tip}]
 }
 function drawResults() {
   if (!DATA) return;
-  const R = DATA.runs, short = n => n.replace("Public, ", "").replace(" (39 questions, answers computed by code)", "").replace("frozen code", "frozen code e890a5f").replace("earlier code", "earlier code c0c43ec").replace(" (1 LLM call)", "");
-  const color = n => n.startsWith("Baseline") ? css("--code") : css("--series-1");
-  hbar($("#runsChart"), R.map(r => ({label: short(r.name), value: r.accuracy_pct, color: color(r.name),
+  // two question sets, labelled and coloured apart: public (50, published answers) and held-out (39, our own)
+  const short = n => n.replace(/^Public, /, "Public: ").replace(/^Held-out, /, "Held-out: ")
+    .replace(/ \(39 questions[^)]*\)/, "").replace("earlier code", "earlier code c0c43ec").replace(" (1 LLM call)", "");
+  const grp = n => n.startsWith("Held-out") ? 1 : n.startsWith("Baseline") ? 2 : 0;   // public, held-out, baselines
+  const R = DATA.runs.slice().sort((a, b) => grp(a.name) - grp(b.name));
+  const color = n => n.startsWith("Baseline") ? css("--code") : n.startsWith("Held-out") ? css("--series-2") : css("--series-1");
+  hbar($("#runsChart"), R.map(r => ({label: short(r.name) + (r.code ? ` (${r.code})` : ""), value: r.accuracy_pct, color: color(r.name),
     tip: `<b>${esc(short(r.name))}</b><br>accuracy ${pct(r.accuracy_pct)} · full credit ${fmt(r.full_credit)}<br>status right ${fmt(r.status_matches)} · code ${esc(r.code)}`})),
-    {max: 100, step: 20, tick: t => t + "%", fmt: v => pct(v), left: 280});
+    {max: 100, step: 20, tick: t => t + "%", fmt: v => pct(v), left: 400});
   // grouped bars by style: agent (final run), GraphRAG, RAG
   const agent = R[0], gr = R.find(x => x.name.includes("GraphRAG")), rag = R.find(x => x.name.includes("RAG (") && !x.name.includes("Graph"));
   const series = [["Agentic GraphRAG", agent, css("--series-1")], ["GraphRAG", gr, css("--series-2")], ["RAG", rag, css("--series-3")]];
