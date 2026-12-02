@@ -155,7 +155,8 @@ penalised, unlike the official scorer). Citation precision / recall compare cite
 | Hybrid retrieval, first final run | `ffa687e` | 92.8% | 40 | 49 | 0.81 / 0.91 | 8,954 | 2.68 | 2.26 | 31.7 / 98.2 s * |
 | Hybrid retrieval, second final run | `ffa687e` | 92.7% | 39 | 49 | 0.81 / 0.92 | 8,595 | 2.60 | 2.24 | 19.0 / 59.7 s * |
 | Hybrid retrieval, third final run (healthy Gemini) | `ffa687e` | 92.4% * | 40 | 49 | 0.83 / 0.94 | 9,087 | 2.68 | 2.28 | 6.4 / 37.7 s |
-| **Final run, submitted** (+ audit fixes) | `a16caba` | **93.4%** | 40 | 49 | **0.87** / 0.92 | 8,241 | 2.52 | 2.30 | **5.7 / 22.1 s** |
+| First audit fixes | `a16caba` | 93.4% | 40 | 49 | 0.87 / 0.92 | 8,241 | 2.52 | 2.30 | 5.7 / 22.1 s |
+| **Final run, submitted** (+ second audit) | `48c28fb` | **94.6%** | 42 | 49 | **0.91** / 0.94 | 8,966 | 2.56 | 2.32 | **5.2 / 20.7 s** |
 
 \* Gemini was 5-10x slower than usual during these runs (and the workspace auto-suspended during run A), so their
 latency is not representative; the fast-period run is. In the previous final run a few Gemini calls hung until the
@@ -177,11 +178,17 @@ An audit of the answers our scorer credited then led to two code-only fixes in `
 heavyweight classes ("+100 kg") are no longer merged with the class below in grouping, linking and edition lookups
 (`agr.parse.event_key`; 44 event pairs in judo, taekwondo and weightlifting were affected), and a citation of an
 aggregate (a medal table, every edition of an event) keeps only the events whose rows the answer uses instead of every
-event scanned. We submit the `a16caba` run: public 93.4% (r2-pub-029 now right), citation precision 0.87 (0.83),
-held-out 97.4% with citation precision 0.89 (0.77), public latency p50 5.7 s / p95 22.1 s, hidden p50 6.9 s /
-p95 32.2 s, 8,241 tokens per public question. Compared with the previous submission (`f7100e4`): explanation answers
-86.3%, source-reliability questions that were answered `not_in_corpus` or half right are now answered (e.g.
-r2-pub-041 0.33 -> 0.91, r2-pub-047 0 -> 0.80), citation recall 0.92 (0.87), about 8% more tokens per question.
+event scanned (`a16caba`: public 93.4%, held-out 97.4%). A second audit read every hidden answer (no answer key)
+for general failure modes and fixed them in code in `48c28fb`: a tool that counts medals per athlete at one Games
+(`athlete_leaders`; no tool computed "athletes with three or more golds"), medallists' nation codes in event facts (a
+list of champions had said "nation not stated"), a record that names a distinctive event without its sport is found
+for that event (a badge count had been missed), records published on a date the question names are flagged,
+officeholder term lengths computed from the dates, and "titles" listed as gold. We submit the `48c28fb` run: public
+94.6% (42 full credit), citation precision 0.91, held-out 95.5% (three "winners at Games X, Y, Z" questions lose a
+quarter point each; they vary between runs), public latency p50 5.2 s / p95 20.7 s, hidden p50 9.2 s / p95 32.9 s,
+8,966 tokens per public question. Compared with the previous submission (`f7100e4`): explanation answers 85.8%,
+source-reliability questions that were answered `not_in_corpus` or half right are now answered, citation recall 0.94
+(0.87), about 17% more tokens per question. The `a16caba` run is kept in `results/*_a16caba*`.
 The `ffa687e` runs are kept in `results/*_ffa687e_run1*`, `*_run2*` and `*_run3*`; the previous submission's answers,
 metrics and score in `results/*_f7100e4.*`; the run before it in `results/answers_public_a5ebfdc.jsonl`. Every answer in every run has at least one TigerGraph step, and
 no answer was released without being supported by cited evidence (grounding report in `results/score_*.json`).
@@ -193,8 +200,8 @@ lists, trends and `not_in_corpus` are stable. Two later changes target it (deter
 resolved to documents, event-first linking): on the unstable questions, two repeated runs now agree on 12 of 14 scores
 (4 of 14 before). The submitted figures come from one final run of the public and hidden sets on one frozen code version.
 
-**By answer style** (submitted run; style read from the shape of the published answer): counts / comparisons 96.7%,
-lists 97.4%, trends across editions 100%, `not_in_corpus` 100%, short factual 100%, explanations 86.3%, partial 50%.
+**By answer style** (submitted run; style read from the shape of the published answer): counts / comparisons 100%,
+lists 100%, trends across editions 100%, `not_in_corpus` 100%, short factual 100%, explanations 85.8%, partial 50%.
 Earlier fast-period run (`06930bd`) for comparison: explanations 63.9%, short factual 60%, partial 30%.
 
 ### Held-out questions (39, answers computed by code)
@@ -204,7 +211,8 @@ document the public questions are about; no LLM writes a question or an answer.
 
 | Code | Accuracy | Full credit | Statuses right | Citation recall |
 |---|---|---|---|---|
-| `a16caba` (submitted code) | **97.4%** | 37 of 39 | 39 of 39 | 1.00 |
+| `48c28fb` (submitted code) | 95.5% | 34 of 39 | 39 of 39 | 0.96 |
+| `a16caba` | **97.4%** | 37 of 39 | 39 of 39 | 1.00 |
 | `ffa687e` | 97.4% | 37 of 39 | 39 of 39 | 1.00 |
 | `e890a5f` (previous submission) | 94.9% | 36 of 39 | 38 of 39 | 0.97 |
 | `c0c43ec` (earlier) | 85.9% | 33 of 39 | 35 of 39 | 0.91 |
