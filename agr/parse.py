@@ -34,6 +34,13 @@ def norm(s: str) -> str:
     return " ".join(s.split())
 
 
+def event_key(s: str) -> str:
+    """norm() for event names and titles that keeps a heavyweight class apart: "Men's +100 kg" -> "men s plus 100 kg",
+    so it is never merged with "Men's 100 kg". Used in code only: the graph's stored *_norm attributes are unchanged
+    (queries filter on them, then code keeps the events whose event_key matches)."""
+    return norm(re.sub(r"\+(?=\s*\d)", " plus ", s or ""))
+
+
 def to_int(v: str | None) -> int:
     if not v:
         return -1

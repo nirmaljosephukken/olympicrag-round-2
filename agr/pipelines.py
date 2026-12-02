@@ -184,9 +184,20 @@ class Harness:
         for i in ids:
             e = self.ledger.get(str(i).strip("[]"))
             if e:
-                out.append({"evidence": e.id, "doc_id": e.doc_id, "title": e.title, "url": e.url, "kind": e.kind,
-                            "text": e.text[:1500]})
+                out.append({"evidence": e.id, "doc_id": self.cited_docs(e), "title": e.title, "url": e.url,
+                            "kind": e.kind, "text": e.text[:1500]})
         return out
+
+    def cited_docs(self, e) -> str:
+        """An aggregate over many documents (a medal table, every edition of an event) is cited by the documents of
+        the rows the answer uses: a row is used when the answer names one of its keys (nation code, medallist,
+        year). Without keys, or when no row matches, every document of the aggregate is kept."""
+        keys = getattr(e, "keys", None) or {}
+        docs = [d for d in str(e.doc_id).split(",") if d]
+        if not keys or not self.res.answer or len(docs) < 2:
+            return e.doc_id
+        used = [d for d in docs if any(k and grounding._contains(self.res.answer, k) for k in keys.get(d, []))]
+        return ",".join(used) if used else e.doc_id
 
     def ground(self, answer: str, ids: list) -> "grounding.Grounding":
         """Run the code grounding check on the cited evidence; add a code-written ambiguity note if the answer's

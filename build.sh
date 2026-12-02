@@ -6,7 +6,7 @@ CORPUS_IN=$(realpath "${1:?usage: ./build.sh corpus.jsonl}")
 source "$(dirname "$0")/scripts/env.sh"
 export CORPUS="$CORPUS_IN"
 mkdir -p build logs
-rm -f build/catalog.json                       # entity-linking catalogue is rebuilt from the new graph
+rm -f build/catalog.json build/catalog_v2.json   # entity-linking catalogue is rebuilt from the new graph
 $PY -m agr.parse "$CORPUS" build
 $PY -m agr.embed build
 $PY -c "from agr.tg import TG; print('TigerGraph workspace answering after', round(TG().wait_until_awake()), 's')"   # wake it if auto-suspended

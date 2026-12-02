@@ -7,7 +7,7 @@ Cross-Games reasoning done in code over rows returned by installed GSQL queries 
 """
 from __future__ import annotations
 
-from agr.parse import norm
+from agr.parse import norm, event_key
 
 
 def parse_medal_row(row: str) -> dict:
@@ -24,7 +24,7 @@ def repeat_winners(athletes: list[dict], min_games: int = 2) -> list[dict]:
     for a in athletes:
         by: dict[tuple, dict] = {}
         for r in map(parse_medal_row, a.get("rows", [])):
-            key = (norm(r["sport"]), norm(r["event"]), r["season"], r["medal"])
+            key = (norm(r["sport"]), event_key(r["event"]), r["season"], r["medal"])
             g = by.setdefault(key, {"athlete": a["name"], "sport": r["sport"], "event": r["event"],
                                     "season": r["season"], "medal": r["medal"], "years": set(), "event_ids": []})
             g["years"].add(r["year"])

@@ -1,0 +1,25 @@
+"""Fixes from the answer audit (offline): heavyweight classes kept apart, aggregate citations narrowed."""
+from agr.parse import event_key, norm
+from agr.pipelines import Harness
+from agr.tools import Evidence
+from agr import crossgames
+
+
+def test_heavyweight_class_is_not_merged():
+    assert norm("Men's +100 kg") == norm("Men's 100 kg")          # stored graph keys (unchanged)
+    assert event_key("Men's +100 kg") != event_key("Men's 100 kg")  # code keeps them apart
+
+
+def test_repeat_winners_keep_classes_apart():
+    rows = ["E1|2012|Summer|Judo|Men's +100 kg|gold", "E2|2016|Summer|Judo|Men's 100 kg|gold"]
+    assert crossgames.repeat_winners([{"name": "A B", "rows": rows}]) == []
+
+
+def test_aggregate_citation_keeps_used_rows():
+    h = Harness("t", "agentic", "q")
+    e = Evidence("E1", "aggregate", "D1,D2,D3", "t", "x", keys={"D1": ["JPN"], "D2": ["JPN"], "D3": ["IRI"]})
+    h.ledger["E1"] = e
+    h.res.answer = "JPN won 2 golds."
+    assert h.cite(["E1"])[0]["doc_id"] == "D1,D2"
+    h.res.answer = "Two nations won."
+    assert h.cite(["E1"])[0]["doc_id"] == "D1,D2,D3"

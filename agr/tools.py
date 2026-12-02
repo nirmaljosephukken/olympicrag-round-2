@@ -25,7 +25,7 @@ from typing import Any
 from agr.config import ROOT
 from agr.embed import embed_query
 from agr import crossgames
-from agr.parse import norm, TITLE_RE, split_names, source_tier, TIER_LABELS, PROVISIONAL_RE, CREW_EVENT
+from agr.parse import norm, event_key, TITLE_RE, split_names, source_tier, TIER_LABELS, PROVISIONAL_RE, CREW_EVENT
 from agr.tg import TG
 
 MONTHS = "january february march april may june july august september october november december".split()
@@ -39,6 +39,9 @@ class Evidence:
     title: str
     text: str
     url: str = ""
+    # for an aggregate over many documents: doc_id -> strings that identify its row (a nation code, a medallist, a
+    # year); a citation keeps only the documents whose row the answer uses (agr.pipelines.Harness.cite)
+    keys: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -163,21 +166,24 @@ class Toolbox:
     # ------------------------------------------------------------ entity linking
     @lru_cache(maxsize=1)
     def catalog(self) -> dict:
-        p = ROOT / "build" / "catalog.json"
+        p = ROOT / "build" / "catalog_v2.json"   # v2: event titles keyed with event_key
         if p.exists():
-            return json.loads(p.read_text(encoding="utf-8"))
+            cached = json.loads(p.read_text(encoding="utf-8"))
+            if cached.get("key") == "event_key":   # built with the current event-title key
+                return cached
         r = self.tg.query("catalog")
         ev = self.tg.query("find_events", {"sport_norm": "", "year": -1, "season": "", "venue_norm": "",
                                            "date_norm": "", "event_norm": "", "lim": 100000})
         cat = {"sports": sorted({s["attributes"]["name"] for s in r[0]["sports"]}),
                "venues": sorted({v["attributes"]["name"] for v in r[0]["venues"]}),
-               "events": {norm(e["attributes"]["title"]): e["v_id"] for e in ev[0]["events"]}}
-        p.write_text(json.dumps(cat, ensure_ascii=False))
+               "events": {event_key(e["attributes"]["title"]): e["v_id"] for e in ev[0]["events"]},
+               "key": "event_key"}
+        p.write_text(json.dumps(cat, ensure_ascii=False), encoding="utf-8")
         return cat
 
     def entity_linker(self, question: str) -> Observation:
         t0 = time.time()
-        q = norm(question)
+        q = event_key(question)
         cat = self.catalog()
         years = [int(y) for y in re.findall(r"\b(19\d\d|20\d\d)\b", question)]
         season = "Summer" if "summer" in q else ("Winter" if "winter" in q else "")
@@ -235,7 +241,7 @@ class Toolbox:
             return []
         by_name: dict[str, list[tuple[str, dict]]] = {}
         for eid, e in idx.items():
-            by_name.setdefault(norm(e["event"]), []).append((eid, e))
+            by_name.setdefault(event_key(e["event"]), []).append((eid, e))
         hits = [n for n in by_name if len(n.split()) >= 2 and n.split()[-1] not in ("s", "men", "women")
                 and re.search(r"(?<![a-z0-9])" + re.escape(n) + r"(?![a-z0-9])", qn)]
         hits = [n for n in hits if not any(n != o and n in o for o in hits)]     # longest names only
@@ -288,8 +294,8 @@ class Toolbox:
                                           "lim": 2000})
         evs = sorted((_attrs(v) for v in r[0]["events"]), key=lambda e: (e.get("year", 0), e.get("title", "")))
         if event:
-            ev_part = lambda e: norm(e["title"].split(" – ")[-1])  # the event name after the dash
-            exact = [e for e in evs if ev_part(e) == norm(event)]
+            ev_part = lambda e: event_key(e["title"].split(" – ")[-1])  # the event name after the dash
+            exact = [e for e in evs if ev_part(e) == event_key(event)]
             evs = exact or [e for e in evs if event_phrase_match(event, norm(e["title"]))]
         if date:   # stable sort: equal date scores keep the year / title order above
             evs = sorted(evs, key=lambda e: -date_score(date, e.get("date", "")))
@@ -488,7 +494,7 @@ class Toolbox:
     def _resolve_event(self, event_id: str) -> str:
         if str(event_id) in self.docs:
             return event_id
-        return self.catalog()["events"].get(norm(str(event_id)), event_id)
+        return self.catalog()["events"].get(event_key(str(event_id)), event_id)
 
     def _resolve_doc(self, doc_id: str) -> str:
         """A title passed instead of a document id is resolved by exact (normalised) title match, never fuzzily."""
@@ -639,7 +645,7 @@ class Toolbox:
                           f"{', '.join(map(str, g['years']))}" for g in reps))
         ev = Evidence(id=f"E{self.counter}", kind="aggregate",
                       doc_id=",".join(i for g in reps for i in g["event_ids"]), title=f"repeat_winners({sport})",
-                      text=text)
+                      text=text, keys={i: [g["athlete"]] for g in reps for i in g["event_ids"]})
         return Observation("repeat_winners", f"[{ev.id}] {text}", [ev], bool(rows), reps, (time.time() - t0) * 1000)
 
     def participation_by_edition(self, event: str, sport: str = "", season: str = "",
@@ -656,6 +662,9 @@ class Toolbox:
         r = self.tg.query("event_editions", {"sport_norm": norm(sport), "event_norm": norm(event),
                                              "season": season or ""})
         evs = [_attrs(v) for v in r[0]["events"]]
+        # the stored event_norm merges "+100 kg" with "100 kg": keep the editions of the class asked for
+        same = [e for e in evs if event_key(e["title"].split(" – ")[-1]) == event_key(event)]
+        evs = same or evs
         sports = sorted({e["sport"] for e in evs})
         if len(sports) > 1 and not sport:
             names = ", ".join(sports)
@@ -671,7 +680,8 @@ class Toolbox:
                  f"in {', '.join(map(str, p['min']['years']))}." if p["max"] else "") +
                 (f" No count stated for: {', '.join(map(str, p['missing_years']))}." if p["missing_years"] else ""))
         ev = Evidence(id=f"E{self.counter}", kind="aggregate", doc_id=",".join(x["event_id"] for x in p["rows"]),
-                      title=f"participation({event})", text=text)
+                      title=f"participation({event})", text=text,
+                      keys={x["event_id"]: [str(x["year"])] for x in p["rows"]})
         return Observation("participation_by_edition", f"[{ev.id}] {text}", [ev], bool(evs), p,
                            (time.time() - t0) * 1000)
 
@@ -693,6 +703,10 @@ class Toolbox:
         ev = Evidence(id=f"E{self.counter}", kind="aggregate",
                       doc_id=",".join(sorted({e.split('|')[0] for x in rows for e in x["events"]})),
                       title=f"medal_table({sport}, {year} {season})", text=text)
+        for x in rows:
+            for e in x["events"]:
+                parts = (e.split("|") + ["", "", "", ""])[:4]
+                ev.keys.setdefault(parts[0], []).extend([x["noc"]] + (split_names(parts[3]) or [parts[3]]))
         return Observation("medal_table", f"[{ev.id}] {text}", [ev], bool(rows), rows, (time.time() - t0) * 1000)
 
     def rank_events(self, sport: str, year: int, season: str = "", field: str = "nations") -> Observation:
