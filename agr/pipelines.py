@@ -499,6 +499,7 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
     used: set[str] = set()
     last_family, last_found, rejections, nic_pushbacks, auto_searched = "link", True, 0, 0, False
     writer_used = False
+    status_pushed = False
     max_rejections = 2
     for step in range(max_steps):
         remaining = max_steps - step
@@ -581,6 +582,12 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
                                     {"answer": ans, "citations": cites}, h.res.grounding, g.ok, 0.0))
             h._trace(tool="evidence_evaluator", tigergraph=False, ok=g.ok, ms=0.0)
             gap = completeness_gap(h, ans, cites, question)
+            if g.ok and not gap and not status_pushed and remaining > 1:
+                note = status_gap(h, ans, cites)
+                if note:   # one push-back only: never counted as a rejection, never withholds an answer
+                    status_pushed = True
+                    history.append((f"step {len(history) + 1} evidence_evaluator: STATUS MISSING: {note}", False))
+                    continue
             if g.ok and gap and rejections < max_rejections and remaining > 1:
                 rejections += 1
                 history.append((f"step {len(history) + 1} evidence_evaluator: INCOMPLETE answer: {gap}", False))
@@ -716,6 +723,26 @@ def auto_search_plan(question: str, used: set[str]) -> list[tuple[str, dict]]:
     if "source_records" not in used:   # the dated source records closest to the question, and their events' records
         plan.append(("source_records", {"query": question, "as_of": as_of_date(question)}))
     return plan[:6]
+
+
+NOT_FINAL_ITEM = re.compile(r"provisional wording|\bPROVISIONAL\b|\bunverified\b|could not be verified|"
+                            r"\bunconfirmed\b|\bdraft\b|\bprojected\b|\bestimate[ds]?\b", re.I)
+NOT_FINAL_ANSWER = re.compile(r"provisional|preliminary|unofficial|unconfirmed|unverified|not (?:yet )?(?:a )?"
+                              r"(?:final|official|confirmed|verified|certified|measured)|draft|superseded|replaced|"
+                              r"overturned|corrected|estimate|projected|claim", re.I)
+
+
+def status_gap(h: Harness, ans: str, cites: list[str]) -> str:
+    """An answer that cites evidence marked provisional, draft, unverified or estimated must say so in the answer
+    itself (the evidence policy asks for the status; this checks it in code). Returns the request, or ''."""
+    flagged = [h.ledger[str(c).strip("[]")] for c in cites if str(c).strip("[]") in h.ledger
+               and NOT_FINAL_ITEM.search(h.ledger[str(c).strip("[]")].text)]
+    if not flagged or NOT_FINAL_ANSWER.search(ans or ""):
+        return ""
+    names = ", ".join(sorted({e.title[:60] for e in flagged})[:3])
+    return (f"the answer cites evidence that is provisional, draft, unverified or an estimate ({names}) but does not "
+            f"say so. State in the answer which facts are provisional / unverified / superseded and what the final "
+            f"or official record says (with its time), or why nothing is confirmed.")
 
 
 def completeness_gap(h: Harness, ans: str, cites: list[str], question: str = "") -> str:
