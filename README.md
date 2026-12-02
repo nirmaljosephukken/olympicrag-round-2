@@ -154,28 +154,36 @@ penalised, unlike the official scorer). Citation precision / recall compare cite
 | Previous submission (20 s LLM timeout) | `f7100e4` | 90.1% | 40 | 48 | 0.76 / 0.87 | 7,646 | 2.72 | 2.42 | **6.3 / 25.5 s** |
 | Hybrid retrieval, first final run | `ffa687e` | 92.8% | 40 | 49 | 0.81 / 0.91 | 8,954 | 2.68 | 2.26 | 31.7 / 98.2 s * |
 | Hybrid retrieval, second final run | `ffa687e` | 92.7% | 39 | 49 | 0.81 / 0.92 | 8,595 | 2.60 | 2.24 | 19.0 / 59.7 s * |
-| **Final run, submitted** (hybrid retrieval, time flags, hop plan) | `ffa687e` | **92.4%** | 40 | 49 | 0.83 / 0.94 | 9,087 | 2.68 | 2.28 | **6.4 / 37.7 s** |
+| Hybrid retrieval, third final run (healthy Gemini) | `ffa687e` | 92.4% * | 40 | 49 | 0.83 / 0.94 | 9,087 | 2.68 | 2.28 | 6.4 / 37.7 s |
+| **Final run, submitted** (+ audit fixes) | `a16caba` | **93.4%** | 40 | 49 | **0.87** / 0.92 | 8,241 | 2.52 | 2.30 | **5.7 / 22.1 s** |
 
 \* Gemini was 5-10x slower than usual during these runs (and the workspace auto-suspended during run A), so their
 latency is not representative; the fast-period run is. In the previous final run a few Gemini calls hung until the
 45 s request timeout (25 of 307 calls; the retry then took about 2 s), which set its p95. During the first two
 `ffa687e` runs (1 Dec 2026) Gemini's free tier was overloaded: 34 of 130 LLM calls in the second public run needed a
-retry after a 503 or a timeout, while TigerGraph took 24 s in total for the whole run. In the submitted run (2 Dec,
-Gemini healthy again) 10 of 134 calls needed a retry.
+retry after a 503 or a timeout, while TigerGraph took 24 s in total for the whole run. In the third run (2 Dec,
+Gemini healthy again) 10 of 134 calls needed a retry, in the submitted run 6 of 126.
+The `ffa687e` scores marked * are overstated by our own scorer: an audit of every answer it credited found that r2-pub-029
+named the wrong 2016 winner of the men's +100 kg judo (the 100 kg winner) and still got full credit, because the right
+name appeared elsewhere in the answer (corrected, the third run scores 91.9%). The cause, "+100 kg" normalised to
+"100 kg", is fixed in `a16caba` (below).
 
 **Which run is submitted.** The deadline extension (2 Dec 2026) went into the weakest questions, the LA 2028 source
 and time-version ones, and into retrieval: `ffa687e` adds the `hybrid_search` GSQL query (TigerGraph vector search plus
 a graph walk to events and their source records), code-computed time flags on source records, a hop plan in the first
 orchestrator step and two grounding fixes (see Architecture). Each `ffa687e` final run answered the public and
-hidden sets on the same frozen commit. We submit the third one, made once Gemini was healthy again: public 92.4% (the
-two runs during the overload scored 92.8% and 92.7%; the differences are within run-to-run variation), public latency
-p50 6.4 s / p95 37.7 s and hidden p50 8.7 s / p95 36.1 s (against 19.0 / 59.7 s and 18.5 / 105.4 s in the second run).
-The hidden statuses are the same in all three runs. Compared with the previous submission: explanation answers 82.4%
-(every miss is partial credit), source-reliability questions that were answered `not_in_corpus` or half right are now
-answered (e.g. r2-pub-041 0.33 -> 0.97, r2-pub-047 0 -> 0.63), and citation recall is 0.94 (0.87). The cost is about
-19% more tokens per question (larger source-record observations and the plan). The earlier `ffa687e` runs are kept in
-`results/*_ffa687e_run1*` and `results/*_ffa687e_run2*`; the previous submission's answers, metrics and score in
-`results/*_f7100e4.*`; the run before it in `results/answers_public_a5ebfdc.jsonl`. Every answer in every run has at least one TigerGraph step, and
+hidden sets on the same frozen commit (92.8%, 92.7% and 92.4% public; the first two during a Gemini overload).
+An audit of the answers our scorer credited then led to two code-only fixes in `a16caba` (the graph data is unchanged):
+heavyweight classes ("+100 kg") are no longer merged with the class below in grouping, linking and edition lookups
+(`agr.parse.event_key`; 44 event pairs in judo, taekwondo and weightlifting were affected), and a citation of an
+aggregate (a medal table, every edition of an event) keeps only the events whose rows the answer uses instead of every
+event scanned. We submit the `a16caba` run: public 93.4% (r2-pub-029 now right), citation precision 0.87 (0.83),
+held-out 97.4% with citation precision 0.89 (0.77), public latency p50 5.7 s / p95 22.1 s, hidden p50 6.9 s /
+p95 32.2 s, 8,241 tokens per public question. Compared with the previous submission (`f7100e4`): explanation answers
+86.3%, source-reliability questions that were answered `not_in_corpus` or half right are now answered (e.g.
+r2-pub-041 0.33 -> 0.91, r2-pub-047 0 -> 0.80), citation recall 0.92 (0.87), about 8% more tokens per question.
+The `ffa687e` runs are kept in `results/*_ffa687e_run1*`, `*_run2*` and `*_run3*`; the previous submission's answers,
+metrics and score in `results/*_f7100e4.*`; the run before it in `results/answers_public_a5ebfdc.jsonl`. Every answer in every run has at least one TigerGraph step, and
 no answer was released without being supported by cited evidence (grounding report in `results/score_*.json`).
 
 **Variance.** Run-to-run variation is real: across the six runs since the accuracy pass the score ranges from 82.5% to
@@ -186,7 +194,7 @@ resolved to documents, event-first linking): on the unstable questions, two repe
 (4 of 14 before). The submitted figures come from one final run of the public and hidden sets on one frozen code version.
 
 **By answer style** (submitted run; style read from the shape of the published answer): counts / comparisons 96.7%,
-lists 97.4%, trends across editions 100%, `not_in_corpus` 100%, short factual 100%, explanations 82.4%, partial 50%.
+lists 97.4%, trends across editions 100%, `not_in_corpus` 100%, short factual 100%, explanations 86.3%, partial 50%.
 Earlier fast-period run (`06930bd`) for comparison: explanations 63.9%, short factual 60%, partial 30%.
 
 ### Held-out questions (39, answers computed by code)
@@ -196,7 +204,8 @@ document the public questions are about; no LLM writes a question or an answer.
 
 | Code | Accuracy | Full credit | Statuses right | Citation recall |
 |---|---|---|---|---|
-| `ffa687e` (submitted code) | **97.4%** | 37 of 39 | 39 of 39 | 1.00 |
+| `a16caba` (submitted code) | **97.4%** | 37 of 39 | 39 of 39 | 1.00 |
+| `ffa687e` | 97.4% | 37 of 39 | 39 of 39 | 1.00 |
 | `e890a5f` (previous submission) | 94.9% | 36 of 39 | 38 of 39 | 0.97 |
 | `c0c43ec` (earlier) | 85.9% | 33 of 39 | 35 of 39 | 0.91 |
 
