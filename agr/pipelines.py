@@ -481,6 +481,21 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
         history.append((f"time cutoff read from the question: as of {as_of} (pass as_of to source_records)", False))
     plan_given = False
     calls_done: dict[str, int] = {}
+    # a question that names one event and several Games: every edition of that event, read once in code, so no
+    # Games named in the question is missed by year-by-year searches
+    ev_link = (link.data or {}).get("events") or []
+    if len((link.data or {}).get("years") or []) >= 2 and ev_link:
+        title = str(ev_link[0].get("title", ""))
+        info = tb.event_index().get(ev_link[0].get("event_id", ""), {})
+        if " – " in title and info:
+            kw = {"event": title.split(" – ")[-1], "sport": info.get("sport", ""),
+                  "season": "Winter" if " Winter " in title else "Summer"}
+            obs = tb.participation_by_edition(**kw)
+            if obs.found:
+                h.observe("auto_search", "participation_by_edition", kw, obs, "every edition of the named event")
+                calls_done["participation_by_edition" + json.dumps(kw, sort_keys=True, ensure_ascii=False)] = 2
+                history.append((f"step 2 participation_by_edition({json.dumps(kw, ensure_ascii=False)}) [automatic: "
+                                f"every edition of the event the question names] -> {obs.summary[:OBS_CHARS]}", True))
     used: set[str] = set()
     last_family, last_found, rejections, nic_pushbacks, auto_searched = "link", True, 0, 0, False
     writer_used = False
@@ -712,6 +727,14 @@ def completeness_gap(h: Harness, ans: str, cites: list[str], question: str = "")
         c = str(c).strip("[]")
         if c in h.required:
             what, items = h.required[c]
+            if what == "editions":
+                # a year the table does not have must not get a value in the answer (no winner from memory)
+                for m in re.finditer(r"\b((?:19|20)\d\d)\b[^;\n]{0,4}?[:\-–(]\s*([^;\n]{0,60})", ans):
+                    y, rest = m.group(1), m.group(2)
+                    if y not in items and re.search(r"[A-Z][a-z]", rest) and \
+                            not re.search(r"\b(not|no|none|absent|missing|unknown|without)\b", rest, re.I):
+                        return (f"the cited table [{c}] has no {y} edition, yet the answer gives a value for {y}. "
+                                f"The corpus does not record it: say that {y} is not in the corpus.")
             if what == "editions" and len(asked_years) >= 2:
                 items = [x for x in items if x in asked_years]
             left = [x for x in items if not grounding._contains(ans, x)]

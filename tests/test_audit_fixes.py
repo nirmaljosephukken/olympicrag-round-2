@@ -38,3 +38,14 @@ def test_distinctive_event_name_without_sport():
                                      {"event": "Women's 25 metre pistol", "sport": "Shooting", "venue": ""})
     assert not crossgames.mentions_event("Women's individual: pause",
                                          {"event": "Women's individual", "sport": "Archery", "venue": ""})
+
+
+def test_year_missing_from_edition_table_cannot_get_a_winner():
+    from agr.pipelines import completeness_gap
+    h = Harness("t", "agentic", "q")
+    h.required["E1"] = ("editions", ["1992", "2028"])
+    bad = "1992: Park Jang-soon; 2000: Buvaisar Saitiev; 2028: Heitor Figueiredo."
+    ok = "1992: Park Jang-soon; 2000: Not in corpus; 2028: Heitor Figueiredo."
+    q = "at the Games of 1992, 2000, 2028?"
+    assert "no 2000 edition" in completeness_gap(h, bad, ["E1"], q)
+    assert completeness_gap(h, ok, ["E1"], q) == ""
