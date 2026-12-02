@@ -153,26 +153,29 @@ penalised, unlike the official scorer). Citation precision / recall compare cite
 | Previous final run (45 s LLM timeout) | `50825c5` | 89.9% | 40 | 48 | 0.76 / 0.87 | 7,639 | 2.72 | 2.42 | 6.1 / 72.5 s * |
 | Previous submission (20 s LLM timeout) | `f7100e4` | 90.1% | 40 | 48 | 0.76 / 0.87 | 7,646 | 2.72 | 2.42 | **6.3 / 25.5 s** |
 | Hybrid retrieval, first final run | `ffa687e` | 92.8% | 40 | 49 | 0.81 / 0.91 | 8,954 | 2.68 | 2.26 | 31.7 / 98.2 s * |
-| **Final run, submitted** (hybrid retrieval, time flags, hop plan) | `ffa687e` | **92.7%** | 39 | 49 | 0.81 / 0.92 | 8,595 | 2.60 | 2.24 | 19.0 / 59.7 s * |
+| Hybrid retrieval, second final run | `ffa687e` | 92.7% | 39 | 49 | 0.81 / 0.92 | 8,595 | 2.60 | 2.24 | 19.0 / 59.7 s * |
+| **Final run, submitted** (hybrid retrieval, time flags, hop plan) | `ffa687e` | **92.4%** | 40 | 49 | 0.83 / 0.94 | 9,087 | 2.68 | 2.28 | **6.4 / 37.7 s** |
 
 \* Gemini was 5-10x slower than usual during these runs (and the workspace auto-suspended during run A), so their
 latency is not representative; the fast-period run is. In the previous final run a few Gemini calls hung until the
-45 s request timeout (25 of 307 calls; the retry then took about 2 s), which set its p95. During both `ffa687e` runs
-(1 Dec 2026) Gemini's free tier was overloaded: 34 of 130 LLM calls in the submitted public run needed a retry after a
-503 or a timeout, while TigerGraph took 24 s in total for the whole run. A single successful call took the usual ~2.6 s
-(median), so latency on a healthy day is close to the `f7100e4` run.
+45 s request timeout (25 of 307 calls; the retry then took about 2 s), which set its p95. During the first two
+`ffa687e` runs (1 Dec 2026) Gemini's free tier was overloaded: 34 of 130 LLM calls in the second public run needed a
+retry after a 503 or a timeout, while TigerGraph took 24 s in total for the whole run. In the submitted run (2 Dec,
+Gemini healthy again) 10 of 134 calls needed a retry.
 
 **Which run is submitted.** The deadline extension (2 Dec 2026) went into the weakest questions, the LA 2028 source
 and time-version ones, and into retrieval: `ffa687e` adds the `hybrid_search` GSQL query (TigerGraph vector search plus
 a graph walk to events and their source records), code-computed time flags on source records, a hop plan in the first
-orchestrator step and two grounding fixes (see Architecture). The `ffa687e` final runs answered the public and hidden
-sets on one frozen commit. We submit the second one (public 92.7%, the first scored 92.8%) because Gemini was less
-overloaded during it (public p50 19.0 s against 31.7 s, hidden p95 105 s against 410 s). Compared with the previous
-submission: explanation answers 83.3% (all failures are partial credit), source-reliability questions that were
-answered `not_in_corpus` or half right are now answered (e.g. r2-pub-041 0.33 -> 0.91, r2-pub-047 0 -> 0.80), and
-citation recall is 0.92 (0.87). The cost is about 12% more tokens per question (larger source-record observations and
-the plan). The previous submission's answers, metrics and score are kept in `results/*_f7100e4.*`; the run before it in
-`results/answers_public_a5ebfdc.jsonl`. Every answer in every run has at least one TigerGraph step, and
+orchestrator step and two grounding fixes (see Architecture). Each `ffa687e` final run answered the public and
+hidden sets on the same frozen commit. We submit the third one, made once Gemini was healthy again: public 92.4% (the
+two runs during the overload scored 92.8% and 92.7%; the differences are within run-to-run variation), public latency
+p50 6.4 s / p95 37.7 s and hidden p50 8.7 s / p95 36.1 s (against 19.0 / 59.7 s and 18.5 / 105.4 s in the second run).
+The hidden statuses are the same in all three runs. Compared with the previous submission: explanation answers 82.4%
+(every miss is partial credit), source-reliability questions that were answered `not_in_corpus` or half right are now
+answered (e.g. r2-pub-041 0.33 -> 0.97, r2-pub-047 0 -> 0.63), and citation recall is 0.94 (0.87). The cost is about
+19% more tokens per question (larger source-record observations and the plan). The earlier `ffa687e` runs are kept in
+`results/*_ffa687e_run1*` and `results/*_ffa687e_run2*`; the previous submission's answers, metrics and score in
+`results/*_f7100e4.*`; the run before it in `results/answers_public_a5ebfdc.jsonl`. Every answer in every run has at least one TigerGraph step, and
 no answer was released without being supported by cited evidence (grounding report in `results/score_*.json`).
 
 **Variance.** Run-to-run variation is real: across the six runs since the accuracy pass the score ranges from 82.5% to
@@ -183,7 +186,7 @@ resolved to documents, event-first linking): on the unstable questions, two repe
 (4 of 14 before). The submitted figures come from one final run of the public and hidden sets on one frozen code version.
 
 **By answer style** (submitted run; style read from the shape of the published answer): counts / comparisons 96.7%,
-lists 97.4%, trends across editions 100%, `not_in_corpus` 100%, short factual 100%, explanations 83.3%, partial 50%.
+lists 97.4%, trends across editions 100%, `not_in_corpus` 100%, short factual 100%, explanations 82.4%, partial 50%.
 Earlier fast-period run (`06930bd`) for comparison: explanations 63.9%, short factual 60%, partial 30%.
 
 ### Held-out questions (39, answers computed by code)
