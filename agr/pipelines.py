@@ -559,6 +559,10 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
                                     f"{' and '.join(todo)} (missing evidence is not a negative fact).", False))
                     continue
                 h._trace(tool="evidence_evaluator", tigergraph=False, ok=True, ms=0.0)
+                related = related_figure(h, d, question)
+                if related:   # the agent reports a related figure the evidence states: a partial answer, not nothing
+                    return accept(h, d, related[0], related[1], ["the figure asked for is not stated in the corpus"],
+                                  "partial: related figure stated in the evidence")
                 return not_in_corpus(h, d, cites, "the agent found no evidence that answers the question")
             if ANSWER_MODEL and not writer_used:
                 writer_used = True   # optional: a stronger model writes the final answer from the cited evidence
@@ -637,6 +641,17 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
             history.append((f"step {len(history) + 1} graph_rag_search({json.dumps(kw, ensure_ascii=False)}) "
                             f"[automatic: the exact phrase was not found; search 1-3 word names, not sentences] -> "
                             f"{o.summary[:OBS_CHARS_TOOL['graph_rag_search']]}", True))
+        if action == "text_search" and obs.found and "source_records" not in used and isinstance(obs.data, list) \
+                and any(str(x.get("doc_id", "")) in tb.record_ids() for x in obs.data):
+            # the phrase was found in a dated source record: read it as a record (source, time, tier, flags) together
+            # with every other record about its event, so a blog or a headline is never weighed on its own
+            kw = {"query": question, "as_of": as_of}
+            o = tb.source_records(**kw)
+            h.observe("auto_search", "source_records", kw, o, "a text hit is a source record: read its event's records")
+            used.add("source_records")
+            history.append((f"step {len(history) + 1} source_records({json.dumps(kw, ensure_ascii=False)}) [automatic: "
+                            f"a text hit is a dated source record] -> {o.summary[:OBS_CHARS_TOOL['source_records']]}",
+                            True))
         follow = scoped_follow_up(tb, question, action, obs)
         if follow:   # a rare name found in 1-3 articles: the passages of those articles closest to the question
             h.observe("scoped_similarity", "scoped_similarity", follow[0], follow[1], "passages near the question "
@@ -841,6 +856,21 @@ def not_in_corpus(h: Harness, d: dict, cites: list[str], reason: str) -> Result:
     h.res.grounded, h.res.grounding = True, "not_in_corpus: " + reason
     h.res.stop_reason = "not_in_corpus: " + reason
     return h.finish()
+
+
+def related_figure(h: Harness, d: dict, question: str):
+    """A not_in_corpus decision whose own text reports a number that the question does not contain and that the
+    gathered evidence states (e.g. '48 athletes qualified, but the number who started is not stated') is released as
+    a partial answer with that text, cited to the evidence that states it. Returns (answer, citations) or None."""
+    said = str(d.get("answer") or "")
+    nums = [n for n in grounding.numbers_in(said) if not grounding._has_number(question, n)]
+    if not nums or norm(said) in NOT_FOUND:
+        return None
+    g = grounding.check(said, list(h.ledger.values()), question)
+    if not g.ok or not g.supporting:
+        return None
+    h.res.grounded, h.res.grounding = True, g.reason
+    return said, list(g.supporting)
 
 
 def withhold(h: Harness, g) -> Result:

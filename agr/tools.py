@@ -645,6 +645,15 @@ class Toolbox:
         return ev, lines
 
     @lru_cache(maxsize=1)
+    def _record_ids(self) -> frozenset:
+        p = ROOT / "build" / "records.json"
+        return frozenset(r["id"] for r in json.loads(p.read_text(encoding="utf-8"))) if p.exists() else frozenset()
+
+    def record_ids(self) -> frozenset:
+        """Document ids of the dated source records."""
+        return self._record_ids()
+
+    @lru_cache(maxsize=1)
     def _event_index(self) -> dict:
         p = ROOT / "build" / "events.json"
         if not p.exists():
