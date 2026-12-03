@@ -386,12 +386,27 @@ class Toolbox:
         if n_conf or n_chg:
             summ += (f"\nVERSIONS: {n_conf} conflicting statement(s), {n_chg} result-change statement(s) in the article; "
                      f"call fact_history('{event_id}') to see them")
+        evs = [x]
+        if (e.get("competitors") in (None, -1)) or (e.get("nations") in (None, -1)):
+            # the infobox gives no competitor / nation count: the article's own sentences about participants
+            # ("48 athletes qualified ...") are read so the agent can report what the corpus does say
+            d = self.tg.query("doc_chunks", {"doc_id": event_id, "max_idx": 3})
+            sents = []
+            for c in d[1]["chunks"] if len(d) > 1 else []:
+                for s_ in re.split(r"(?<=[.!?])\s+", c["attributes"]["text"]):
+                    if re.search(r"\b\d+\b[^.]{0,40}\b(athletes|competitors|nations|countries|entrants|"
+                                 r"participants|teams|qualif\w*|entered|competed)\b", s_, re.I) and len(s_) < 400:
+                        sents.append(" ".join(s_.split()))
+            if sents:
+                y = self._ev("chunk", event_id, " ".join(dict.fromkeys(sents))[:1200])
+                evs.append(y)
+                summ += f"\n[{y.id}] COUNT NOT IN THE INFOBOX; the article says: {y.text}"
         conf = [{"official": f"{e.get('competitors')}/{e.get('nations')}", "text": c["sentence"],
                  "text_value": c["claim_value"]} for c in claims
                 if c["kind"] == "count_statement" and c["status"].startswith("conflicts")]
         chg = [{"text": c["sentence"]} for c in claims
                if c["kind"] in ("original_result", "disqualification", "medal_reallocated", "doping_retest")]
-        return Observation("event_profile", summ, [x], True, {**e, **meta, "n_conflicts": n_conf, "n_changes": n_chg,
+        return Observation("event_profile", summ, evs, True, {**e, **meta, "n_conflicts": n_conf, "n_changes": n_chg,
                                                               "conflict_claims": conf, "change_claims": chg},
                            (time.time() - t0) * 1000)
 
