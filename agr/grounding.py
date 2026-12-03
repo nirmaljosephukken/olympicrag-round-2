@@ -97,6 +97,22 @@ def names_in(answer: str) -> list[str]:
 LIST_MARKER = re.compile(r"(?:^|(?<=[\s:;,]))(?:\(\d{1,2}\)|\d{1,2}[.)](?=\s))")
 
 
+def sum_of_lengths(n: str, lengths: dict) -> list[str]:
+    """A total the answer states (e.g. 16 years) is supported when it is the sum of 2-4 term lengths that code computed
+    from the dates in the cited evidence ('length: 8.0 years (computed from the dates)'); returns those items."""
+    from itertools import combinations
+    try:
+        target = float(n)
+    except ValueError:
+        return []
+    items = [(i, v) for i, vs in lengths.items() for v in vs]
+    for k in (2, 3, 4):
+        for combo in combinations(items, k):
+            if abs(sum(v for _, v in combo) - target) <= 0.15:
+                return sorted({i for i, _ in combo})
+    return []
+
+
 def numbers_in(answer: str) -> list[str]:
     """Numbers the answer claims, without list markers such as '(3)', '3)' or '3. ' that only number its items."""
     text = LIST_MARKER.sub(" ", answer or "")
@@ -163,8 +179,12 @@ def check(answer: str, cited: list, question: str = "") -> Grounding:
 
     # 2-3. every number and every name must be stated somewhere in the cited evidence (or in the question)
     missing, used = [], set()
+    lengths = {i: [float(x) for x in re.findall(r"length: (\d+(?:\.\d+)?) years \(computed", t)]
+               for i, t in texts.items()}
     for n in numbers_in(a):
         sup = [i for i, t in texts.items() if _has_number(t, n)]
+        if not sup:
+            sup = sum_of_lengths(n, lengths)
         if sup:
             used.update(sup)
         elif not _has_number(question, n):

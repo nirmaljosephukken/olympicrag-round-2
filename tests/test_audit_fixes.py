@@ -59,3 +59,11 @@ def test_status_must_be_stated_for_provisional_evidence():
     assert status_gap(h, "Bouchardy was third on the provisional display.", ["E1"]) == ""
     h.ledger["E2"] = Evidence("E2", "source", "S2", "Jury", "signed result: 3 S. Asante-Mensah")
     assert status_gap(h, "Asante-Mensah was third.", ["E2"]) == ""
+
+
+def test_total_of_computed_term_lengths_is_supported():
+    from agr import grounding as G
+    ev = [Evidence("E1", "graph", "D", "t", "A: Governor, 1977 to 1985; length: 8.0 years (computed from the dates)"),
+          Evidence("E2", "graph", "D", "t", "A: office not named, 1993 to 2001; length: 8.0 years (computed from the dates)")]
+    assert G.check("A served 16 years in total.", ev, "q").ok
+    assert not G.check("A served 17 years in total.", ev, "q").ok

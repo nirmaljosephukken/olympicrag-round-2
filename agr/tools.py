@@ -870,9 +870,13 @@ class Toolbox:
         predecessor and successor; or every holder of an office (office='governor of wyoming'). prev_term / next_term
         link to the term of the same office held by the predecessor / successor when that person has an article."""
         t0 = time.time()
+        office_like = norm(re.sub(r"^\s*\d+(st|nd|rd|th)\s+", "", office or ""))
+        # with a person, filter offices in code so a term whose infobox names no office is kept (it may be that office)
         r = self.tg.query("office_succession", {"person_norm": norm(name),
-                                                "office_like": norm(re.sub(r"^\s*\d+(st|nd|rd|th)\s+", "", office or ""))})
+                                                "office_like": "" if name else office_like})
         terms = sorted((_attrs(v) for v in r[0]["terms"]), key=lambda x: (x.get("start_year", 0), x.get("id", "")))
+        if name and office_like:
+            terms = [x for x in terms if not x.get("office") or office_like in norm(str(x.get("office", "")))] or terms
         for x in terms:
             x["years"] = term_years(x.get("term_start", ""), x.get("term_end", ""))
         ev, lines = [], []

@@ -276,7 +276,9 @@ Evidence policy (sources can disagree or change over time):
   (blogs, fan posts, volunteer or spectator notes, tourism sites, automated emails).
 - A later publication does not override a signed decision; a record that repeats older data does not supersede it.
   For "as of" questions use what was effective at that time; state the effective time when the evidence gives one.
-- Registrations or entries are not starters or competitors.
+- Registrations or entries are not starters or competitors. When the evidence gives only a closely related figure
+  (qualified, registered or entered instead of competed), give that figure, say exactly what it counts, and mark the
+  asked figure not stated (status partial), never not_in_corpus.
 - Missing evidence is not a negative fact: no record means not established, not that it did not happen.
 - State what was provisional, superseded, disputed or never confirmed, and by which source."""
 
