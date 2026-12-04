@@ -156,7 +156,8 @@ penalised, unlike the official scorer). Citation precision / recall compare cite
 | Hybrid retrieval, second final run | `ffa687e` | 92.7% | 39 | 49 | 0.81 / 0.92 | 8,595 | 2.60 | 2.24 | 19.0 / 59.7 s * |
 | Hybrid retrieval, third final run (healthy Gemini) | `ffa687e` | 92.4% * | 40 | 49 | 0.83 / 0.94 | 9,087 | 2.68 | 2.28 | 6.4 / 37.7 s |
 | First audit fixes | `a16caba` | 93.4% | 40 | 49 | 0.87 / 0.92 | 8,241 | 2.52 | 2.30 | 5.7 / 22.1 s |
-| **Final run, submitted** (+ second audit) | `48c28fb` | **94.6%** | 42 | 49 | **0.91** / 0.94 | 8,966 | 2.56 | 2.32 | **5.2 / 20.7 s** |
+| Second audit | `48c28fb` | 94.6% | 42 | 49 | 0.91 / 0.94 | 8,966 | 2.56 | 2.32 | 5.2 / 20.7 s |
+| **Final run, submitted** (+ third audit, extended deadline) | `a804198` | **93.8%** | 40 | 49 | 0.88 / 0.93 | 8,620 | 2.48 | 2.14 | 6.1 / 31.5 s |
 
 \* Gemini was 5-10x slower than usual during these runs (and the workspace auto-suspended during run A), so their
 latency is not representative; the fast-period run is. In the previous final run a few Gemini calls hung until the
@@ -183,12 +184,21 @@ for general failure modes and fixed them in code in `48c28fb`: a tool that count
 (`athlete_leaders`; no tool computed "athletes with three or more golds"), medallists' nation codes in event facts (a
 list of champions had said "nation not stated"), a record that names a distinctive event without its sport is found
 for that event (a badge count had been missed), records published on a date the question names are flagged,
-officeholder term lengths computed from the dates, and "titles" listed as gold. We submit the `48c28fb` run: public
-94.6% (42 full credit), citation precision 0.91, held-out 95.5% (three "winners at Games X, Y, Z" questions lose a
-quarter point each; they vary between runs), public latency p50 5.2 s / p95 20.7 s, hidden p50 9.2 s / p95 32.9 s,
-8,966 tokens per public question. Compared with the previous submission (`f7100e4`): explanation answers 85.8%,
-source-reliability questions that were answered `not_in_corpus` or half right are now answered, citation recall 0.94
-(0.87), about 17% more tokens per question. The `a16caba` run is kept in `results/*_a16caba*`.
+officeholder term lengths computed from the dates, and "titles" listed as gold (`48c28fb`: public 94.6%, held-out
+95.5%). With the deadline extended to 4 Dec, a third audit compared hidden answers across runs and fixed what still
+went wrong, again only with general rules in code (`a804198`): a question that names one event and several Games gets
+every edition of that event read first; a year missing from a cited edition table cannot be given a winner; an answer
+that cites provisional, draft, unverified or estimated evidence must say so (one push-back); a total of term lengths
+that code computed from the dates is grounded (8 + 8 = 16 years), and a person's term whose infobox names no office is
+kept under an office filter; when an event infobox has no competitor or nation count, the article's own sentences
+about participants are added to the event profile; a text hit on a dated source record pulls in every record about its
+event. One tried rule was dropped because it turned a correct `not_in_corpus` into a wrong partial answer. We submit
+the `a804198` run: public 93.8%, held-out 97.4%, public latency p50 6.1 s / p95 31.5 s, hidden p50 6.0 s, 8,620 tokens
+per public question. On the hidden set it fixes three answers the `48c28fb` run had wrong or incomplete (a claim of
+"38 competing athletes" checked against the right event, a governor's total years in office, a presidency's length);
+on the public set it is 0.8 points lower, within run-to-run variation (two wording-sensitive answers). Compared with
+the previous submission (`f7100e4`): explanation answers 85.4%, citation recall 0.93 (0.87), about 13% more tokens per
+question. The `48c28fb` run is kept in `results/*_48c28fb*`, the `a16caba` run in `results/*_a16caba*`.
 The `ffa687e` runs are kept in `results/*_ffa687e_run1*`, `*_run2*` and `*_run3*`; the previous submission's answers,
 metrics and score in `results/*_f7100e4.*`; the run before it in `results/answers_public_a5ebfdc.jsonl`. Every answer in every run has at least one TigerGraph step, and
 no answer was released without being supported by cited evidence (grounding report in `results/score_*.json`).
@@ -200,8 +210,8 @@ lists, trends and `not_in_corpus` are stable. Two later changes target it (deter
 resolved to documents, event-first linking): on the unstable questions, two repeated runs now agree on 12 of 14 scores
 (4 of 14 before). The submitted figures come from one final run of the public and hidden sets on one frozen code version.
 
-**By answer style** (submitted run; style read from the shape of the published answer): counts / comparisons 100%,
-lists 100%, trends across editions 100%, `not_in_corpus` 100%, short factual 100%, explanations 85.8%, partial 50%.
+**By answer style** (submitted run; style read from the shape of the published answer): counts / comparisons 96.7%,
+lists 100%, trends across editions 100%, `not_in_corpus` 100%, short factual 100%, explanations 85.4%, partial 50%.
 Earlier fast-period run (`06930bd`) for comparison: explanations 63.9%, short factual 60%, partial 30%.
 
 ### Held-out questions (39, answers computed by code)
@@ -211,8 +221,9 @@ document the public questions are about; no LLM writes a question or an answer.
 
 | Code | Accuracy | Full credit | Statuses right | Citation recall |
 |---|---|---|---|---|
-| `48c28fb` (submitted code) | 95.5% | 34 of 39 | 39 of 39 | 0.96 |
-| `a16caba` | **97.4%** | 37 of 39 | 39 of 39 | 1.00 |
+| `a804198` (submitted code) | **97.4%** | 37 of 39 | 39 of 39 | 1.00 |
+| `48c28fb` | 95.5% | 34 of 39 | 39 of 39 | 0.96 |
+| `a16caba` | 97.4% | 37 of 39 | 39 of 39 | 1.00 |
 | `ffa687e` | 97.4% | 37 of 39 | 39 of 39 | 1.00 |
 | `e890a5f` (previous submission) | 94.9% | 36 of 39 | 38 of 39 | 0.97 |
 | `c0c43ec` (earlier) | 85.9% | 33 of 39 | 35 of 39 | 0.91 |
