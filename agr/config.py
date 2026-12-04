@@ -20,7 +20,7 @@ def _load_dotenv(path: Path = ROOT / ".env") -> None:
 _load_dotenv()
 
 _PROVIDER = os.getenv("LLM_PROVIDER", "gemini").lower()
-_DEFAULT_MODEL = {"gemini": "gemini-3.1-flash-lite", "anthropic": "claude-haiku-5-5", "openai": "gpt-5-mini"}
+_DEFAULT_MODEL = {"gemini": "gemini-3.8-flash", "anthropic": "claude-haiku-5-5", "openai": "gpt-5-mini"}
 
 
 @dataclass(frozen=True)

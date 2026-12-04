@@ -42,3 +42,14 @@ def test_thinking_level_and_output_allowance(monkeypatch):
     gc = cap["body"]["generationConfig"]
     assert gc["thinkingConfig"] == {"thinkingLevel": "low"} and gc["maxOutputTokens"] == 1500
     assert finish == "MAX_TOKENS"
+
+
+def test_key_vars_restrict_the_pool(monkeypatch):
+    monkeypatch.setenv("GEMINI_KEY_VARS", "gemini_api_key_paid")
+    monkeypatch.setenv("GEMINI_API_KEY_PAID", "paid-key")
+    monkeypatch.setenv("GEMINI_API_KEY2", "free-key")
+    assert llm._gemini_keys() == ["paid-key"]
+    monkeypatch.setenv("GEMINI_KEY_VARS", "NO_SUCH_VAR")
+    import pytest
+    with pytest.raises(RuntimeError):
+        llm._gemini_keys()

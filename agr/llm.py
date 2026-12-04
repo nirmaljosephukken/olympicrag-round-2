@@ -40,6 +40,15 @@ SEED = int(os.getenv("LLM_SEED", "7"))   # fixed sampling seed (Gemini, OpenAI) 
 # One or more Gemini keys: GEMINI_API_KEYS=key1,key2 and/or GEMINI_API_KEY, GEMINI_API_KEY2, GEMINI_API_KEY3 ...
 # (duplicates removed, order kept).
 def _gemini_keys() -> list[str]:
+    # GEMINI_KEY_VARS=NAME1,NAME2 restricts the pool to the keys in those variables (names matched without case), e.g.
+    # a paid key kept next to free-tier keys in .env; unset = every GEMINI_API_KEY* variable below.
+    named = [n.strip().upper() for n in (os.getenv("GEMINI_KEY_VARS") or "").split(",") if n.strip()]
+    if named:
+        env = {n.upper(): v for n, v in os.environ.items()}
+        found = [env.get(n, "") for n in named]
+        if not any(k.strip() for k in found):
+            raise RuntimeError(f"GEMINI_KEY_VARS names no variable with a key: {', '.join(named)}")
+        return list(dict.fromkeys(k.strip() for k in found if k and k.strip()))
     found = [k for k in (os.getenv("GEMINI_API_KEYS") or "").split(",")] + [SETTINGS.gemini_key]
     found += [os.environ[n] for n in sorted((n for n in os.environ if re.fullmatch(r"GEMINI_API_KEY\d+", n)),
                                             key=lambda n: int(n[14:]))]
