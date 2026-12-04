@@ -68,12 +68,3 @@ def test_total_of_computed_term_lengths_is_supported():
     assert G.check("A served 16 years in total.", ev, "q").ok
     assert not G.check("A served 17 years in total.", ev, "q").ok
 
-
-def test_related_figure_turns_not_in_corpus_into_partial():
-    from agr.pipelines import related_figure
-    h = Harness("t", "agentic", "q")
-    h.ledger["E1"] = Evidence("E1", "chunk", "D1", "Men's 400 metres", "A total of 48 athletes were able to qualify.")
-    q = "How many athletes took part in the men's 400 metres at the 2024 Summer Olympics?"
-    said = "The number who took part is not stated; 48 athletes were able to qualify."
-    assert related_figure(h, {"answer": said}, q)
-    assert related_figure(h, {"answer": "The 2024 count is not in the corpus."}, q) is None

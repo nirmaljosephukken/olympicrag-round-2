@@ -559,10 +559,6 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
                                     f"{' and '.join(todo)} (missing evidence is not a negative fact).", False))
                     continue
                 h._trace(tool="evidence_evaluator", tigergraph=False, ok=True, ms=0.0)
-                related = related_figure(h, d, question)
-                if related:   # the agent reports a related figure the evidence states: a partial answer, not nothing
-                    return accept(h, d, related[0], related[1], ["the figure asked for is not stated in the corpus"],
-                                  "partial: related figure stated in the evidence")
                 return not_in_corpus(h, d, cites, "the agent found no evidence that answers the question")
             if ANSWER_MODEL and not writer_used:
                 writer_used = True   # optional: a stronger model writes the final answer from the cited evidence
@@ -856,21 +852,6 @@ def not_in_corpus(h: Harness, d: dict, cites: list[str], reason: str) -> Result:
     h.res.grounded, h.res.grounding = True, "not_in_corpus: " + reason
     h.res.stop_reason = "not_in_corpus: " + reason
     return h.finish()
-
-
-def related_figure(h: Harness, d: dict, question: str):
-    """A not_in_corpus decision whose own text reports a number that the question does not contain and that the
-    gathered evidence states (e.g. '48 athletes qualified, but the number who started is not stated') is released as
-    a partial answer with that text, cited to the evidence that states it. Returns (answer, citations) or None."""
-    said = str(d.get("answer") or "")
-    nums = [n for n in grounding.numbers_in(said) if not grounding._has_number(question, n)]
-    if not nums or norm(said) in NOT_FOUND:
-        return None
-    g = grounding.check(said, list(h.ledger.values()), question)
-    if not g.ok or not g.supporting:
-        return None
-    h.res.grounded, h.res.grounding = True, g.reason
-    return said, list(g.supporting)
 
 
 def withhold(h: Harness, g) -> Result:
