@@ -106,7 +106,7 @@ the LLM.
 ### 4. Running reliably
 
 * **Gemini key pool** (`agr/llm.py`): any number of keys (`GEMINI_API_KEYS`, `GEMINI_API_KEY`, `GEMINI_API_KEY2`, ...);
-  each call goes to the fastest key with a free per-minute slot, a rate-limited key rests 60 s while the call moves to
+  `GEMINI_KEY_VARS` restricts the pool to named variables (the final runs used one paid-tier key this way); each call goes to the fastest key with a free per-minute slot, a rate-limited key rests 60 s while the call moves to
   another key, a key with its daily quota spent is dropped. Rate-limit waits happen before a question starts, so they
   are not part of `latency_ms`. Temperature 0 and a fixed seed (`LLM_SEED`).
 * **Sleeping TigerGraph workspace**: Savanna suspends an idle workspace. `run.sh` and `build.sh` wake it first and wait
@@ -115,10 +115,15 @@ the LLM.
   retried once.
 * **Query log**: every TigerGraph call (queries, GSQL, upserts) is appended to `logs/tigergraph_queries.jsonl` with an
   ISO-8601 UTC timestamp, question id, query, parameters, rows, time and transport. `scripts/extract_query_log.py` cuts
-  the log of one run and checks that every traced TigerGraph step is in it. The baseline runs' logs are
-  `logs/tigergraph_queries_baseline_rag.jsonl` and `logs/tigergraph_queries_baseline_graphrag.jsonl`.
-* LLM provider: `LLM_PROVIDER=gemini` (used for all results here; `gemini-3.1-flash-lite`); `anthropic` and `openai`
-  are implemented but untested.
+  the log of one run and checks that every traced TigerGraph step is in it. The submitted runs' logs are
+  `logs/tigergraph_queries_public.jsonl` and `_hidden.jsonl`, the baselines' `logs/tigergraph_queries_baseline_rag.jsonl`
+  and `_baseline_graphrag.jsonl`, the held-out run's `logs/tigergraph_queries_heldout_1496dfe.jsonl`.
+* LLM: `LLM_PROVIDER=gemini`. The final runs use **Gemini 3.8 Flash** (`gemini-3.8-flash`) on a paid-tier key with
+  thinking level `low` (`LLM_THINKING_LEVEL`), a 90 s request timeout, 4,000 extra output tokens per call for thinking
+  (`LLM_MAX_OUT_EXTRA`) and no per-minute limit (`LLM_RPM=0`); about $0.46 per 50 public questions at $0.75 / $3.75 per
+  million input / output tokens. Every earlier run used `gemini-3.1-flash-lite` on free-tier keys. Thinking tokens are
+  counted in `output_tokens` and also recorded per LLM step (`thinking_tokens`). `anthropic` and `openai` are
+  implemented but untested.
 
 ## Demo page
 
@@ -158,7 +163,9 @@ penalised, unlike the official scorer). Citation precision / recall compare cite
 | Hybrid retrieval, third final run (healthy Gemini) | `ffa687e` | 92.4% * | 40 | 49 | 0.83 / 0.94 | 9,087 | 2.68 | 2.28 | 6.4 / 37.7 s |
 | First audit fixes | `a16caba` | 93.4% | 40 | 49 | 0.87 / 0.92 | 8,241 | 2.52 | 2.30 | 5.7 / 22.1 s |
 | Second audit | `48c28fb` | 94.6% | 42 | 49 | 0.91 / 0.94 | 8,966 | 2.56 | 2.32 | 5.2 / 20.7 s |
-| **Final run, submitted** (+ third audit, extended deadline) | `a804198` | **93.8%** | 40 | 49 | 0.88 / 0.93 | 8,620 | 2.48 | 2.14 | 6.1 / 31.5 s |
+| Third audit (flash-lite, free tier; previous submission) | `a804198` | 93.8% | 40 | 49 | 0.88 / 0.93 | 8,620 | 2.48 | 2.14 | 6.1 / 31.5 s |
+| Same code, flash-lite on the paid key | `a804198` | 94.0% | 40 | 49 | 0.90 / 0.94 | 9,285 | 2.60 | 2.24 | 4.9 / 19.5 s |
+| **Final run, submitted** (Gemini 3.8 Flash, low thinking, paid key) | `1496dfe` | **95.4%** | 44 | 50 | 0.90 / 0.98 | 9,602 | 2.76 | 2.34 | 9.3 / 27.9 s |
 
 \* Gemini was 5-10x slower than usual during these runs (and the workspace auto-suspended during run A), so their
 latency is not representative; the fast-period run is. In the previous final run a few Gemini calls hung until the
@@ -193,8 +200,8 @@ that cites provisional, draft, unverified or estimated evidence must say so (one
 that code computed from the dates is grounded (8 + 8 = 16 years), and a person's term whose infobox names no office is
 kept under an office filter; when an event infobox has no competitor or nation count, the article's own sentences
 about participants are added to the event profile; a text hit on a dated source record pulls in every record about its
-event. One tried rule was dropped because it turned a correct `not_in_corpus` into a wrong partial answer. We submit
-the `a804198` run: public 93.8%, held-out 97.4%, public latency p50 6.1 s / p95 31.5 s, hidden p50 6.0 s, 8,620 tokens
+event. One tried rule was dropped because it turned a correct `not_in_corpus` into a wrong partial answer. The
+`a804198` run (flash-lite, free tier, our submission until the model change below): public 93.8%, held-out 97.4%, public latency p50 6.1 s / p95 31.5 s, hidden p50 6.0 s, 8,620 tokens
 per public question. On the hidden set it fixes three answers the `48c28fb` run had wrong or incomplete (a claim of
 "38 competing athletes" checked against the right event, a governor's total years in office, a presidency's length);
 on the public set it is 0.8 points lower, within run-to-run variation (two wording-sensitive answers). Compared with
@@ -204,6 +211,27 @@ The `ffa687e` runs are kept in `results/*_ffa687e_run1*`, `*_run2*` and `*_run3*
 metrics and score in `results/*_f7100e4.*`; the run before it in `results/answers_public_a5ebfdc.jsonl`. Every answer in every run has at least one TigerGraph step, and
 no answer was released without being supported by cited evidence (grounding report in `results/score_*.json`).
 
+**Model change (4-5 Dec 2026).** With a paid Gemini key we compared models on the `a804198` agent (same graph, tools,
+prompts and checks; thinking level `low`, which was about twice as fast as each model's default thinking in a
+four-question check). Public 50 and held-out 39, one run each:
+
+| Model | Public | Full credit | Status right | Citation P / R | Held-out | Tokens / q (thinking) | Latency avg / p50 / p95 | Cost / 50 q |
+|---|---|---|---|---|---|---|---|---|
+| gemini-3.1-flash-lite | 94.0% | 40 | 49 | 0.90 / 0.94 | 97.4% | 9,285 (0) | 7.9 / 4.9 / 19.5 s | $0.16 |
+| gemini-3.8-flash | 96.1% | 45 | 50 | 0.92 / 0.98 | 98.1% | 9,576 (5) | 11.7 / 8.9 / 23.3 s | $0.45 |
+| gemini-4-hydrogen | 94.7% | 44 | 49 | 0.88 / 0.95 | 98.7% | 11,263 (441) | 16.3 / 13.2 / 38.3 s | $1.17 |
+| gemini-4-neon | 97.3% | 46 | 50 | 0.89 / 0.97 | 98.1% | 10,822 (840) | 30.8 / 24.4 / 65.6 s | $2.72 |
+
+We chose Gemini 3.8 Flash: about two points better than flash-lite on the public set with every status right, the best
+citation recall, at 1.5x the latency, where Neon scores a little higher at about 4x the latency. The submitted run
+(`1496dfe`: the `a804198` agent plus the model settings and the `GEMINI_KEY_VARS` option, no change to the agent's
+logic) scored 95.4% public (44 full credit, status right on all 50), 98.7% held-out, with no LLM retries or rate-limit
+errors. Compared with the flash-lite submission it fixes r2-pub-022, -043, -044 and part of -048 (explanations and a
+partial answer) and loses points on r2-pub-024 and -050 (explanations). On the hidden set three answers changed status:
+two now name every edition's winner (r2-013, r2-022) and one claim check became `not_in_corpus` (r2-047). The trial runs
+are in `results/trial_<model>/` and `results/paid/` (flash-lite on the paid key, public, hidden, baselines and
+held-out); the flash-lite submission in `results/*_a804198*` and `logs/tigergraph_queries_*_a804198.jsonl`.
+
 **Variance.** Run-to-run variation is real: across the six runs since the accuracy pass the score ranges from 82.5% to
 90.1% (mean about 87%). Runs A and B on identical code agree on the status of 46 of 50 questions and on the score of 40
 (`results/compare_A_B.json`). The movement is almost entirely in explanation and source-reliability questions; counts,
@@ -212,7 +240,8 @@ resolved to documents, event-first linking): on the unstable questions, two repe
 (4 of 14 before). The submitted figures come from one final run of the public and hidden sets on one frozen code version.
 
 **By answer style** (submitted run; style read from the shape of the published answer): counts / comparisons 96.7%,
-lists 100%, trends across editions 100%, `not_in_corpus` 100%, short factual 100%, explanations 85.4%, partial 50%.
+lists 100%, trends across editions 100%, `not_in_corpus` 100%, short factual 100%, explanations 89.1%, partial 66.6%
+(flash-lite `a804198`: explanations 85.4%, partial 50%).
 Earlier fast-period run (`06930bd`) for comparison: explanations 63.9%, short factual 60%, partial 30%.
 
 ### Held-out questions (39, answers computed by code)
@@ -222,7 +251,8 @@ document the public questions are about; no LLM writes a question or an answer.
 
 | Code | Accuracy | Full credit | Statuses right | Citation recall |
 |---|---|---|---|---|
-| `a804198` (submitted code) | **97.4%** | 37 of 39 | 39 of 39 | 1.00 |
+| `1496dfe` (submitted, Gemini 3.8 Flash) | **98.7%** | 38 of 39 | 39 of 39 | 1.00 |
+| `a804198` (flash-lite) | 97.4% | 37 of 39 | 39 of 39 | 1.00 |
 | `48c28fb` | 95.5% | 34 of 39 | 39 of 39 | 0.96 |
 | `a16caba` | 97.4% | 37 of 39 | 39 of 39 | 1.00 |
 | `ffa687e` | 97.4% | 37 of 39 | 39 of 39 | 1.00 |
@@ -240,24 +270,24 @@ truly unseen questions. The hidden set remains the real test.
 
 ### Baselines: when does a question need an agent?
 
-Same graph, same LLM, same 50 public questions, all three pipelines on the submitted code `a804198` (baselines run
-4 Dec 2026):
+Same graph, same LLM (Gemini 3.8 Flash, low thinking, paid key), same 50 public questions, all three pipelines on the
+submitted code `1496dfe` (5 Dec 2026):
 
 | Pipeline | What it does | Accuracy | Full credit | Citation P / R | Tokens / q | Latency avg / p50 / p95 | Tokens / correct answer |
 |---|---|---|---|---|---|---|---|
-| RAG | vector search, 1 LLM call | 33.8% | 9 | 0.54 / 0.33 | 3,426 | 10.9 / 4.1 / 32.8 s | 10,142 |
-| GraphRAG | entity linking + fixed graph retrieval + scoped vector search, 1 LLM call | 38.9% | 14 | 0.45 / 0.40 | 4,179 | 9.2 / 4.4 / 35.6 s | 10,736 |
-| Agentic GraphRAG | this system | 93.8% | 40 | 0.88 / 0.93 | 8,620 | 11.8 / 6.1 / 31.5 s | 9,186 |
+| RAG | vector search, 1 LLM call | 34.5% | 9 | 0.54 / 0.34 | 3,445 | 4.0 / 3.7 / 5.3 s | 9,996 |
+| GraphRAG | entity linking + fixed graph retrieval + scoped vector search, 1 LLM call | 41.4% | 15 | 0.53 / 0.42 | 4,171 | 4.9 / 5.0 / 6.9 s | 10,076 |
+| Agentic GraphRAG | this system | 95.4% | 44 | 0.90 / 0.98 | 9,602 | 12.2 / 9.3 / 27.9 s | 10,066 |
 
-The earlier baseline run (code `fca70f6`, 25 Nov) scored RAG 35.4% / GraphRAG 44.4% and is kept in
-`results/*_fca70f6*`. Gemini was busy during the baseline runs: 17 questions in each needed LLM retries, and those waits
-are inside the baselines' latencies (the median is about 4 s); five GraphRAG questions hit the
-free-tier quota and were answered by resuming the run.
+With flash-lite (code `a804198`, 4 Dec, free tier) the baselines scored RAG 33.8% / GraphRAG 38.9% against 93.8% for the
+agent (`results/*baseline*_a804198*`; their latencies include free-tier retry waits); the run on the paid key gave
+33.8% / 38.7% (`results/paid/`). The first baseline run (code `fca70f6`, 25 Nov) scored 35.4% / 44.4% and is kept in
+`results/*_fca70f6*`.
 
-The baselines lose most on counts, complete lists and trends: counts / comparisons 17% (RAG) and 65% (GraphRAG) against
-97% for the agent, lists 30% and 27% against 100%, trends across editions 24% and 35% against 100%. The agent answers
-these with graph tools that compute the result. Per correct answer the agent costs fewer tokens than either one-call
-pipeline.
+The baselines lose most on counts, complete lists and trends: counts / comparisons 17% (RAG) and 55% (GraphRAG) against
+97% for the agent, lists 34% and 32% against 100%, trends across editions 18% and 30% against 100%. The agent answers
+these with graph tools that compute the result. Per correct answer the agent costs about the same number of tokens as
+either one-call pipeline (10,066 against 9,996 and 10,076).
 
 ## No question-specific rules
 
@@ -280,11 +310,11 @@ finds only generic wording in comments and tool descriptions, and test fixtures;
 ## Limitations
 
 * Accuracy varies by a few points between runs on the same code, mostly on explanation and source-reliability
-  questions (see Results); the LLM is a small free-tier model.
+  questions (see Results); the LLM is a fast, low-cost model (Gemini 3.8 Flash with low thinking).
 * Explanation answers are scored by our own word-level matcher; it under-credits correct answers worded differently.
 * Some source records stay unlinked by design when their text does not name exactly one event; the agent reaches them
   through the source_records search.
-* Latency depends on Gemini's free tier, which varied 5-10x during development.
+* Latency depends on Gemini: the free tier used during development varied 5-10x; the final runs used a paid key.
 
 ## Round 1
 

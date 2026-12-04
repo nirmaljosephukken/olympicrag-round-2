@@ -1,40 +1,40 @@
 {
   "public": {
     "questions": 50,
-    "accuracy_pct": 38.9,
+    "accuracy_pct": 41.4,
     "accuracy_method": "deterministic fact-by-fact matching with partial credit (scripts/score_public.py)",
-    "not_in_corpus_answers": 26,
-    "input_tokens_total": 195112,
-    "output_tokens_total": 13862,
-    "tokens_per_question_avg": 4179,
-    "latency_ms_avg": 9161,
-    "latency_ms_p50": 4363,
-    "latency_ms_p95": 35622,
+    "not_in_corpus_answers": 27,
+    "input_tokens_total": 195552,
+    "output_tokens_total": 12983,
+    "tokens_per_question_avg": 4171,
+    "latency_ms_avg": 4922,
+    "latency_ms_p50": 4953,
+    "latency_ms_p95": 6852,
     "llm_calls_per_question_avg": 1.0,
     "tigergraph_queries_per_question_avg": 2.18,
-    "trace_steps_per_question_avg": 4.22,
+    "trace_steps_per_question_avg": 4.2,
     "answers_with_tigergraph_step": 50,
-    "total_run_time_s": 458.0,
-    "cost_usd_total": 0.0
+    "total_run_time_s": 246.1,
+    "cost_usd_total": 0.1954
   },
   "public_checks": {
-    "citation_precision_avg": 0.448,
-    "citation_recall_avg": 0.403,
+    "citation_precision_avg": 0.529,
+    "citation_recall_avg": 0.424,
     "citation_method": "cited doc_ids vs gold_doc_ids, averaged over questions that have gold documents",
     "grounding_report": {
-      "not_in_corpus": 26,
-      "not checked": 24
+      "not_in_corpus": 27,
+      "not checked": 23
     },
-    "tokens_per_correct_answer": 10736
+    "tokens_per_correct_answer": 10076
   },
   "settings": {
     "llm_provider": "gemini",
-    "llm_model": "gemini-3.1-flash-lite",
+    "llm_model": "gemini-3.8-flash",
     "tg_graph": "OlympicRAG2",
     "max_agent_steps": 8,
     "price_usd_per_m_tokens": {
-      "input": 0.0,
-      "output": 0.0
+      "input": 0.75,
+      "output": 3.75
     }
   }
 }

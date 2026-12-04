@@ -5,8 +5,12 @@ What to run before and during the live judging call, and what to do if something
 ## The day before
 
 * Check the Savanna workspace has credits left for the call and is set to auto-resume.
-* Leave the Gemini keys alone on the day of the call. The free-tier daily quota resets at midnight Pacific time
-  (08:00 UTC, 13:30 IST); a full public + hidden run uses most of a day's quota.
+* The submitted runs used one paid-tier Gemini key with Gemini 3.8 Flash. In `.env`: `GEMINI_API_KEY_PAID=<key>`,
+  `GEMINI_KEY_VARS=GEMINI_API_KEY_PAID` (the pool then uses only that key), `GEMINI_MODEL=gemini-3.8-flash`,
+  `LLM_THINKING_LEVEL=low`, `LLM_MAX_OUT_EXTRA=4000`, `LLM_TIMEOUT_S=90`, `LLM_RPM=0` and the prices
+  `LLM_PRICE_IN_PER_M=0.75`, `LLM_PRICE_OUT_PER_M=3.75` (all in `.env.example`). Check the key's billing has credit left
+  (a full public + hidden run costs about $1). Free-tier keys still work with `gemini-3.1-flash-lite`; their daily
+  quota resets at midnight Pacific time (08:00 UTC, 13:30 IST).
 * `git checkout <submission tag>` so the code on screen is the code that produced the submitted answers.
 * `python -m pytest -q tests` (offline, about 10 s).
 
@@ -36,7 +40,7 @@ Keep a second terminal open in the repository for the commands below.
    ```
    It answers them again with the same system as `./run.sh` and prints the submitted and new status, answer, citations
    and TigerGraph queries side by side. The LLM runs at temperature 0 with a fixed seed; on the held-out set two
-   questions reproduced exactly (same answer, citations and queries), but a free-tier model is not perfectly
+   questions reproduced exactly (same answer, citations and queries), but the model is not perfectly
    deterministic, so wording can differ.
 4. **Traces and logs**: `python scripts/check_submission.py answers_public.jsonl answers_hidden.jsonl --metrics metrics.json`
    checks every answer's fields, that step tokens add up to the totals, that step times add up to the latency, that
@@ -47,7 +51,7 @@ Keep a second terminal open in the repository for the commands below.
 | Problem | What to do |
 |---|---|
 | First call hangs for a minute | The workspace was suspended; `./demo.sh` and `./run.sh` wait for it (up to `TG_WAKE_MAX_S`). |
-| Gemini slow (a step over 20 s) | Free-tier latency varies 5-10x by time of day. Keep talking through the recorded traces in *Explore answers* while it runs; a hung request is abandoned after `LLM_TIMEOUT_S` (20 s) and retried at once on another key. |
+| Gemini slow (a step over 20 s) | Latency varies with Gemini's load (5-10x by time of day on the free tier). Keep talking through the recorded traces in *Explore answers* while it runs; a hung request is abandoned after `LLM_TIMEOUT_S` (90 s for the submitted settings) and retried. |
 | "daily quota exhausted on every key" | Add another key to `GEMINI_API_KEYS` in `.env` and restart `./demo.sh`. |
 | TigerGraph MCP call times out | It falls back to RESTPP automatically after `TG_MCP_TIMEOUT_S`. |
 | Nothing live works | The page still shows every recorded answer and trace; the published copy needs no server. |

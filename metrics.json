@@ -1,57 +1,57 @@
 {
   "public": {
     "questions": 50,
-    "accuracy_pct": 93.8,
+    "accuracy_pct": 95.4,
     "accuracy_method": "deterministic fact-by-fact matching with partial credit (scripts/score_public.py)",
     "not_in_corpus_answers": 4,
-    "input_tokens_total": 394439,
-    "output_tokens_total": 36573,
-    "tokens_per_question_avg": 8620,
-    "latency_ms_avg": 11842,
-    "latency_ms_p50": 6149,
-    "latency_ms_p95": 31476,
-    "llm_calls_per_question_avg": 2.48,
-    "tigergraph_queries_per_question_avg": 2.14,
-    "trace_steps_per_question_avg": 6.7,
+    "input_tokens_total": 447728,
+    "output_tokens_total": 32347,
+    "tokens_per_question_avg": 9602,
+    "latency_ms_avg": 12175,
+    "latency_ms_p50": 9347,
+    "latency_ms_p95": 27930,
+    "llm_calls_per_question_avg": 2.76,
+    "tigergraph_queries_per_question_avg": 2.34,
+    "trace_steps_per_question_avg": 7.32,
     "answers_with_tigergraph_step": 50,
-    "total_run_time_s": 592.1,
-    "cost_usd_total": 0.0
+    "total_run_time_s": 608.7,
+    "cost_usd_total": 0.4571
   },
   "public_checks": {
-    "citation_precision_avg": 0.876,
-    "citation_recall_avg": 0.933,
+    "citation_precision_avg": 0.9,
+    "citation_recall_avg": 0.978,
     "citation_method": "cited doc_ids vs gold_doc_ids, averaged over questions that have gold documents",
     "grounding_report": {
       "supported by cited evidence": 46,
       "not_in_corpus": 4
     },
-    "tokens_per_correct_answer": 9186
+    "tokens_per_correct_answer": 10066
   },
   "hidden": {
     "questions": 50,
     "accuracy_pct": null,
-    "not_in_corpus_answers": 6,
-    "input_tokens_total": 486316,
-    "output_tokens_total": 45073,
-    "tokens_per_question_avg": 10628,
-    "latency_ms_avg": 12018,
-    "latency_ms_p50": 5962,
-    "latency_ms_p95": 54356,
-    "llm_calls_per_question_avg": 2.86,
-    "tigergraph_queries_per_question_avg": 2.66,
-    "trace_steps_per_question_avg": 7.76,
+    "not_in_corpus_answers": 7,
+    "input_tokens_total": 560487,
+    "output_tokens_total": 36027,
+    "tokens_per_question_avg": 11930,
+    "latency_ms_avg": 14297,
+    "latency_ms_p50": 11011,
+    "latency_ms_p95": 32139,
+    "llm_calls_per_question_avg": 3.16,
+    "tigergraph_queries_per_question_avg": 3.0,
+    "trace_steps_per_question_avg": 8.38,
     "answers_with_tigergraph_step": 50,
-    "total_run_time_s": 600.9,
-    "cost_usd_total": 0.0
+    "total_run_time_s": 714.9,
+    "cost_usd_total": 0.5555
   },
   "settings": {
     "llm_provider": "gemini",
-    "llm_model": "gemini-3.1-flash-lite",
+    "llm_model": "gemini-3.8-flash",
     "tg_graph": "OlympicRAG2",
     "max_agent_steps": 8,
     "price_usd_per_m_tokens": {
-      "input": 0.0,
-      "output": 0.0
+      "input": 0.75,
+      "output": 3.75
     }
   }
 }

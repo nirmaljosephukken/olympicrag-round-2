@@ -68,8 +68,10 @@ def main() -> int:
     data = {
         "graph_counts": load_json(ROOT / "graph_counts.json"),
         "runs": [
-            {"name": "Public, final run (submitted)", "code": "a804198",
+            {"name": "Public, final run (submitted, Gemini 3.8 Flash)", "code": "1496dfe",
              **summary(r / "score_public.json", ROOT / "metrics.json")},
+            {"name": "Public, third audit (flash-lite, previous submission)", "code": "a804198",
+             **summary(r / "score_public_a804198.json", r / "metrics_a804198.json")},
             {"name": "Public, second audit", "code": "48c28fb",
              **summary(r / "score_public_48c28fb.json", r / "metrics_48c28fb.json")},
             {"name": "Public, first audit fixes", "code": "a16caba",
@@ -84,7 +86,9 @@ def main() -> int:
              **summary(r / "score_public_06930bd.json", r / "metrics_06930bd.json")},
             {"name": "Public, repeatability run A", "code": "c0c43ec", **summary(r / "score_run_A.json", answers=r / "run_A_public.jsonl")},
             {"name": "Public, repeatability run B", "code": "c0c43ec", **summary(r / "score_run_B.json", answers=r / "run_B_public.jsonl")},
-            {"name": "Held-out, submitted code (39 questions, answers computed by code)", "code": "a804198",
+            {"name": "Held-out, submitted run (39 questions, answers computed by code)", "code": "1496dfe",
+             **summary(r / "score_heldout_1496dfe.json", answers=r / "heldout_1496dfe.jsonl")},
+            {"name": "Held-out, third audit (flash-lite, 39 questions)", "code": "a804198",
              **summary(r / "score_heldout_a804198.json", answers=r / "heldout_a804198.jsonl")},
             {"name": "Held-out, second audit (39 questions)", "code": "48c28fb",
              **summary(r / "score_heldout_48c28fb.json", answers=r / "heldout_48c28fb.jsonl")},
@@ -94,10 +98,14 @@ def main() -> int:
              **summary(r / "score_heldout_e890a5f.json", answers=r / "heldout_e890a5f.jsonl")},
             {"name": "Held-out, earlier code (39 questions, answers computed by code)", "code": "c0c43ec",
              **summary(r / "score_heldout.json", answers=r / "answers_heldout.jsonl")},
-            {"name": "Baseline: RAG (1 LLM call)", "code": "a804198",
+            {"name": "Baseline: RAG (1 LLM call)", "code": "1496dfe",
              **summary(r / "score_baseline_rag.json", r / "metrics_baseline_rag.json")},
-            {"name": "Baseline: GraphRAG (1 LLM call)", "code": "a804198",
+            {"name": "Baseline: GraphRAG (1 LLM call)", "code": "1496dfe",
              **summary(r / "score_baseline_graphrag.json", r / "metrics_baseline_graphrag.json")},
+            {"name": "Baseline: RAG, flash-lite (1 LLM call)", "code": "a804198",
+             **summary(r / "score_baseline_rag_a804198.json", r / "metrics_baseline_rag_a804198.json")},
+            {"name": "Baseline: GraphRAG, flash-lite (1 LLM call)", "code": "a804198",
+             **summary(r / "score_baseline_graphrag_a804198.json", r / "metrics_baseline_graphrag_a804198.json")},
             {"name": "Baseline: RAG, earlier run (1 LLM call)", "code": "fca70f6",
              **summary(r / "score_baseline_rag_fca70f6.json", r / "metrics_baseline_rag_fca70f6.json")},
             {"name": "Baseline: GraphRAG, earlier run (1 LLM call)", "code": "fca70f6",
@@ -109,8 +117,8 @@ def main() -> int:
                                for q in (load_json(r / "compare_A_B.json") or {}).get("questions", [])],
         "answers": answers_with_gold(ROOT / "answers_public.jsonl", ROOT / "data/questions/questions_public.jsonl",
                                      r / "score_public.json", "public")
-        + answers_with_gold(r / "heldout_a804198.jsonl", ROOT / "data/questions/questions_heldout.jsonl",
-                            r / "score_heldout_a804198.json", "held-out")
+        + answers_with_gold(r / "heldout_1496dfe.jsonl", ROOT / "data/questions/questions_heldout.jsonl",
+                            r / "score_heldout_1496dfe.json", "held-out")
         + answers_with_gold(ROOT / "answers_hidden.jsonl", ROOT / "data/questions/questions_hidden.jsonl",
                             r / "no_score_for_hidden.json", "hidden"),   # no answer key: unscored
     }
