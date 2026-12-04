@@ -115,7 +115,8 @@ the LLM.
   retried once.
 * **Query log**: every TigerGraph call (queries, GSQL, upserts) is appended to `logs/tigergraph_queries.jsonl` with an
   ISO-8601 UTC timestamp, question id, query, parameters, rows, time and transport. `scripts/extract_query_log.py` cuts
-  the log of one run and checks that every traced TigerGraph step is in it.
+  the log of one run and checks that every traced TigerGraph step is in it. The baseline runs' logs are
+  `logs/tigergraph_queries_baseline_rag.jsonl` and `logs/tigergraph_queries_baseline_graphrag.jsonl`.
 * LLM provider: `LLM_PROVIDER=gemini` (used for all results here; `gemini-3.1-flash-lite`); `anthropic` and `openai`
   are implemented but untested.
 
@@ -239,16 +240,24 @@ truly unseen questions. The hidden set remains the real test.
 
 ### Baselines: when does a question need an agent?
 
-Same graph, same LLM, same 50 public questions (code `fca70f6`):
+Same graph, same LLM, same 50 public questions, all three pipelines on the submitted code `a804198` (baselines run
+4 Dec 2026):
 
-| Pipeline | What it does | Accuracy | Full credit | Citation P / R | Tokens / q | Tokens / correct answer |
-|---|---|---|---|---|---|---|
-| RAG | vector search, 1 LLM call | 35.4% | 10 | 0.53 / 0.33 | 3,278 | 9,256 |
-| GraphRAG | entity linking + fixed graph retrieval + scoped vector search, 1 LLM call | 44.4% | 15 | 0.48 / 0.42 | 4,029 | 9,078 |
-| Agentic GraphRAG | this system | 86.6-88.6% | 38 | 0.74-0.81 / 0.79-0.85 | about 8,900 | about 10,000 |
+| Pipeline | What it does | Accuracy | Full credit | Citation P / R | Tokens / q | Latency avg / p50 / p95 | Tokens / correct answer |
+|---|---|---|---|---|---|---|---|
+| RAG | vector search, 1 LLM call | 33.8% | 9 | 0.54 / 0.33 | 3,426 | 10.9 / 4.1 / 32.8 s | 10,142 |
+| GraphRAG | entity linking + fixed graph retrieval + scoped vector search, 1 LLM call | 38.9% | 14 | 0.45 / 0.40 | 4,179 | 9.2 / 4.4 / 35.6 s | 10,736 |
+| Agentic GraphRAG | this system | 93.8% | 40 | 0.88 / 0.93 | 8,620 | 11.8 / 6.1 / 31.5 s | 9,186 |
 
-The baselines lose most on counts, rankings, complete lists and trends (17-38% against 87-100%), which the agent answers
-with graph tools that compute the result. Per correct answer the agent costs about the same as a one-call pipeline.
+The earlier baseline run (code `fca70f6`, 25 Nov) scored RAG 35.4% / GraphRAG 44.4% and is kept in
+`results/*_fca70f6*`. Gemini was busy during the baseline runs: 17 questions in each needed LLM retries, and those waits
+are inside the baselines' latencies (the median is about 4 s); five GraphRAG questions hit the
+free-tier quota and were answered by resuming the run.
+
+The baselines lose most on counts, complete lists and trends: counts / comparisons 17% (RAG) and 65% (GraphRAG) against
+97% for the agent, lists 30% and 27% against 100%, trends across editions 24% and 35% against 100%. The agent answers
+these with graph tools that compute the result. Per correct answer the agent costs fewer tokens than either one-call
+pipeline.
 
 ## No question-specific rules
 

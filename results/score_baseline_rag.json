@@ -2,18 +2,18 @@
  "summary": {
   "questions": 50,
   "answered_files": 50,
-  "accuracy_pct": 35.4,
-  "full_credit": 10,
-  "status_matches": 30,
+  "accuracy_pct": 33.8,
+  "full_credit": 9,
+  "status_matches": 27,
   "method": "deterministic fact-by-fact matching with partial credit (scripts/score_public.py)",
-  "citation_precision_avg": 0.533,
-  "citation_recall_avg": 0.326,
+  "citation_precision_avg": 0.539,
+  "citation_recall_avg": 0.325,
   "citation_method": "cited doc_ids vs gold_doc_ids, averaged over questions that have gold documents",
   "grounding_report": {
-   "not_in_corpus": 21,
-   "not checked": 29
+   "not_in_corpus": 22,
+   "not checked": 28
   },
-  "tokens_per_correct_answer": 9256,
+  "tokens_per_correct_answer": 10142,
   "accuracy_by_style": {
    "count / comparison": {
     "questions": 10,
@@ -32,7 +32,7 @@
    },
    "explanation": {
     "questions": 12,
-    "accuracy_pct": 40.2,
+    "accuracy_pct": 40.0,
     "failing": [
      "r2-pub-020",
      "r2-pub-021",
@@ -49,7 +49,7 @@
    },
    "list": {
     "questions": 13,
-    "accuracy_pct": 37.4,
+    "accuracy_pct": 29.7,
     "failing": [
      "r2-pub-001",
      "r2-pub-002",
@@ -58,6 +58,7 @@
      "r2-pub-013",
      "r2-pub-014",
      "r2-pub-015",
+     "r2-pub-016",
      "r2-pub-018",
      "r2-pub-032",
      "r2-pub-034"
@@ -70,7 +71,7 @@
    },
    "partial": {
     "questions": 2,
-    "accuracy_pct": 20.0,
+    "accuracy_pct": 30.0,
     "failing": [
      "r2-pub-029",
      "r2-pub-048"
@@ -108,10 +109,10 @@
    "facts": [],
    "why": "answered not_in_corpus",
    "deterministic": 0.0,
-   "citation_precision": 0.0,
-   "citation_recall": 0.0,
+   "citation_precision": 0.286,
+   "citation_recall": 0.154,
    "grounding": "not_in_corpus",
-   "tokens": 3216
+   "tokens": 3342
   },
   {
    "qid": "r2-pub-002",
@@ -125,7 +126,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3219
+   "tokens": 3387
   },
   {
    "qid": "r2-pub-003",
@@ -139,7 +140,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3289
+   "tokens": 3445
   },
   {
    "qid": "r2-pub-004",
@@ -170,7 +171,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.25,
    "grounding": "not checked",
-   "tokens": 3888
+   "tokens": 4027
   },
   {
    "qid": "r2-pub-005",
@@ -201,7 +202,7 @@
    "citation_precision": 0.667,
    "citation_recall": 0.5,
    "grounding": "not checked",
-   "tokens": 3213
+   "tokens": 3363
   },
   {
    "qid": "r2-pub-006",
@@ -215,7 +216,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3351
+   "tokens": 3514
   },
   {
    "qid": "r2-pub-007",
@@ -229,7 +230,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3672
+   "tokens": 3809
   },
   {
    "qid": "r2-pub-008",
@@ -243,13 +244,13 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3534
+   "tokens": 3697
   },
   {
    "qid": "r2-pub-009",
    "style": "trend across editions",
    "gold_status": "answered",
-   "status": "answered",
+   "status": "partial",
    "score": 0.2,
    "facts": [
     [
@@ -298,7 +299,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.125,
    "grounding": "not checked",
-   "tokens": 3430
+   "tokens": 3661
   },
   {
    "qid": "r2-pub-010",
@@ -349,7 +350,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.143,
    "grounding": "not checked",
-   "tokens": 3560
+   "tokens": 3701
   },
   {
    "qid": "r2-pub-011",
@@ -404,13 +405,13 @@
    "citation_precision": 1.0,
    "citation_recall": 0.375,
    "grounding": "not checked",
-   "tokens": 3445
+   "tokens": 3592
   },
   {
    "qid": "r2-pub-012",
    "style": "trend across editions",
    "gold_status": "answered",
-   "status": "answered",
+   "status": "partial",
    "score": 0.25,
    "facts": [
     [
@@ -459,7 +460,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.25,
    "grounding": "not checked",
-   "tokens": 3300
+   "tokens": 3455
   },
   {
    "qid": "r2-pub-013",
@@ -502,7 +503,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.143,
    "grounding": "not checked",
-   "tokens": 2854
+   "tokens": 3011
   },
   {
    "qid": "r2-pub-014",
@@ -533,7 +534,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.25,
    "grounding": "not checked",
-   "tokens": 3337
+   "tokens": 3461
   },
   {
    "qid": "r2-pub-015",
@@ -547,65 +548,60 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 2967
+   "tokens": 3107
   },
   {
    "qid": "r2-pub-016",
    "style": "list",
    "gold_status": "answered",
    "status": "answered",
-   "score": 1.0,
-   "facts": [
-    [
-     "{\"year\": 2008, \"event\": \"Men's 100 metres\", \"medal\": \"gold\"}",
-     1.0
-    ],
-    [
-     "{\"year\": 2008, \"event\": \"Men's 200 metres\", \"medal\": \"gold\"}",
-     1.0
-    ],
-    [
-     "{\"year\": 2012, \"event\": \"Men's 100 metres\", \"medal\": \"gold\"}",
-     1.0
-    ],
-    [
-     "{\"year\": 2012, \"event\": \"Men's 200 metres\", \"medal\": \"gold\"}",
-     1.0
-    ],
-    [
-     "{\"year\": 2016, \"event\": \"Men's 100 metres\", \"medal\": \"gold\"}",
-     1.0
-    ],
-    [
-     "{\"year\": 2016, \"event\": \"Men's 200 metres\", \"medal\": \"gold\"}",
-     1.0
-    ]
-   ],
-   "why": "",
-   "deterministic": 1.0,
-   "citation_precision": 1.0,
-   "citation_recall": 0.5,
-   "grounding": "not checked",
-   "tokens": 3316
-  },
-  {
-   "qid": "r2-pub-017",
-   "style": "short factual",
-   "gold_status": "answered",
-   "status": "answered",
    "score": 0.0,
    "facts": [
     [
-     "Amistad",
+     "{\"year\": 2008, \"event\": \"Men's 100 metres\", \"medal\": \"gold\"}",
+     0.0
+    ],
+    [
+     "{\"year\": 2008, \"event\": \"Men's 200 metres\", \"medal\": \"gold\"}",
+     0.0
+    ],
+    [
+     "{\"year\": 2012, \"event\": \"Men's 100 metres\", \"medal\": \"gold\"}",
+     0.0
+    ],
+    [
+     "{\"year\": 2012, \"event\": \"Men's 200 metres\", \"medal\": \"gold\"}",
+     0.0
+    ],
+    [
+     "{\"year\": 2016, \"event\": \"Men's 100 metres\", \"medal\": \"gold\"}",
+     0.0
+    ],
+    [
+     "{\"year\": 2016, \"event\": \"Men's 200 metres\", \"medal\": \"gold\"}",
      0.0
     ]
    ],
    "why": "",
    "deterministic": 0.0,
    "citation_precision": 1.0,
-   "citation_recall": 0.6,
+   "citation_recall": 0.333,
    "grounding": "not checked",
-   "tokens": 2878
+   "tokens": 3407
+  },
+  {
+   "qid": "r2-pub-017",
+   "style": "short factual",
+   "gold_status": "answered",
+   "status": "not_in_corpus",
+   "score": 0.0,
+   "facts": [],
+   "why": "answered not_in_corpus",
+   "deterministic": 0.0,
+   "citation_precision": 1.0,
+   "citation_recall": 0.6,
+   "grounding": "not_in_corpus",
+   "tokens": 3025
   },
   {
    "qid": "r2-pub-018",
@@ -628,7 +624,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.5,
    "grounding": "not checked",
-   "tokens": 2903
+   "tokens": 3051
   },
   {
    "qid": "r2-pub-019",
@@ -651,7 +647,7 @@
    "citation_precision": 1.0,
    "citation_recall": 1.0,
    "grounding": "not checked",
-   "tokens": 2878
+   "tokens": 3012
   },
   {
    "qid": "r2-pub-020",
@@ -665,7 +661,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3454
+   "tokens": 3653
   },
   {
    "qid": "r2-pub-021",
@@ -679,7 +675,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3684
+   "tokens": 3826
   },
   {
    "qid": "r2-pub-022",
@@ -698,26 +694,26 @@
    "citation_precision": 1.0,
    "citation_recall": 1.0,
    "grounding": "not checked",
-   "tokens": 3168
+   "tokens": 3306
   },
   {
    "qid": "r2-pub-023",
    "style": "explanation",
    "gold_status": "answered",
    "status": "answered",
-   "score": 0.893,
+   "score": 0.714,
    "facts": [
     [
      "text",
-     0.89
+     0.71
     ]
    ],
    "why": "",
-   "deterministic": 0.893,
+   "deterministic": 0.714,
    "citation_precision": 1.0,
    "citation_recall": 1.0,
    "grounding": "not checked",
-   "tokens": 3232
+   "tokens": 3373
   },
   {
    "qid": "r2-pub-024",
@@ -736,7 +732,7 @@
    "citation_precision": 1.0,
    "citation_recall": 1.0,
    "grounding": "not checked",
-   "tokens": 3346
+   "tokens": 3489
   },
   {
    "qid": "r2-pub-025",
@@ -759,7 +755,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not checked",
-   "tokens": 3674
+   "tokens": 3813
   },
   {
    "qid": "r2-pub-026",
@@ -782,7 +778,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not checked",
-   "tokens": 3610
+   "tokens": 3772
   },
   {
    "qid": "r2-pub-027",
@@ -805,7 +801,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not checked",
-   "tokens": 3675
+   "tokens": 3773
   },
   {
    "qid": "r2-pub-028",
@@ -819,14 +815,14 @@
    "citation_precision": null,
    "citation_recall": null,
    "grounding": "not_in_corpus",
-   "tokens": 3658
+   "tokens": 3805
   },
   {
    "qid": "r2-pub-029",
    "style": "partial",
    "gold_status": "partial",
    "status": "partial",
-   "score": 0.4,
+   "score": 0.6,
    "facts": [
     [
      "{\"year\": 2004, \"gold\": \"Keiji Suzuki\"}",
@@ -842,7 +838,7 @@
     ],
     [
      "missing:2008",
-     0.0
+     1.0
     ],
     [
      "status=partial",
@@ -850,11 +846,11 @@
     ]
    ],
    "why": "",
-   "deterministic": 0.4,
+   "deterministic": 0.6,
    "citation_precision": 1.0,
    "citation_recall": 0.333,
    "grounding": "not checked",
-   "tokens": 3940
+   "tokens": 4118
   },
   {
    "qid": "r2-pub-030",
@@ -868,7 +864,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 2714
+   "tokens": 2860
   },
   {
    "qid": "r2-pub-031",
@@ -882,7 +878,7 @@
    "citation_precision": null,
    "citation_recall": null,
    "grounding": "not_in_corpus",
-   "tokens": 2958
+   "tokens": 3098
   },
   {
    "qid": "r2-pub-032",
@@ -896,7 +892,7 @@
    "citation_precision": 0.429,
    "citation_recall": 0.5,
    "grounding": "not_in_corpus",
-   "tokens": 3453
+   "tokens": 3590
   },
   {
    "qid": "r2-pub-033",
@@ -910,7 +906,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3290
+   "tokens": 3424
   },
   {
    "qid": "r2-pub-034",
@@ -937,7 +933,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.667,
    "grounding": "not checked",
-   "tokens": 3645
+   "tokens": 3786
   },
   {
    "qid": "r2-pub-035",
@@ -960,7 +956,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not checked",
-   "tokens": 3752
+   "tokens": 3848
   },
   {
    "qid": "r2-pub-036",
@@ -974,7 +970,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3591
+   "tokens": 3778
   },
   {
    "qid": "r2-pub-037",
@@ -988,7 +984,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3660
+   "tokens": 3793
   },
   {
    "qid": "r2-pub-038",
@@ -1007,26 +1003,26 @@
    "citation_precision": 1.0,
    "citation_recall": 1.0,
    "grounding": "not checked",
-   "tokens": 3526
+   "tokens": 3666
   },
   {
    "qid": "r2-pub-039",
    "style": "explanation",
    "gold_status": "answered",
    "status": "answered",
-   "score": 0.612,
+   "score": 0.408,
    "facts": [
     [
      "text",
-     0.61
+     0.41
     ]
    ],
    "why": "",
-   "deterministic": 0.612,
+   "deterministic": 0.408,
    "citation_precision": 0.5,
    "citation_recall": 1.0,
    "grounding": "not checked",
-   "tokens": 2800
+   "tokens": 2960
   },
   {
    "qid": "r2-pub-040",
@@ -1040,7 +1036,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3133
+   "tokens": 3250
   },
   {
    "qid": "r2-pub-041",
@@ -1054,7 +1050,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 3084
+   "tokens": 3231
   },
   {
    "qid": "r2-pub-042",
@@ -1077,45 +1073,45 @@
    "citation_precision": 1.0,
    "citation_recall": 1.0,
    "grounding": "not checked",
-   "tokens": 2837
+   "tokens": 2983
   },
   {
    "qid": "r2-pub-043",
    "style": "explanation",
    "gold_status": "answered",
    "status": "answered",
-   "score": 0.769,
+   "score": 0.659,
    "facts": [
     [
      "text",
-     0.77
+     0.66
     ]
    ],
    "why": "",
-   "deterministic": 0.769,
+   "deterministic": 0.659,
    "citation_precision": 1.0,
    "citation_recall": 0.5,
    "grounding": "not checked",
-   "tokens": 3193
+   "tokens": 3350
   },
   {
    "qid": "r2-pub-044",
    "style": "explanation",
    "gold_status": "answered",
    "status": "answered",
-   "score": 0.476,
+   "score": 0.952,
    "facts": [
     [
      "text",
-     0.48
+     0.95
     ]
    ],
    "why": "",
-   "deterministic": 0.476,
+   "deterministic": 0.952,
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not checked",
-   "tokens": 3005
+   "tokens": 3260
   },
   {
    "qid": "r2-pub-045",
@@ -1142,7 +1138,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.667,
    "grounding": "not checked",
-   "tokens": 3045
+   "tokens": 3178
   },
   {
    "qid": "r2-pub-046",
@@ -1156,7 +1152,7 @@
    "citation_precision": 1.0,
    "citation_recall": 1.0,
    "grounding": "not_in_corpus",
-   "tokens": 3031
+   "tokens": 3165
   },
   {
    "qid": "r2-pub-047",
@@ -1170,7 +1166,7 @@
    "citation_precision": 0.0,
    "citation_recall": 0.0,
    "grounding": "not_in_corpus",
-   "tokens": 2978
+   "tokens": 3163
   },
   {
    "qid": "r2-pub-048",
@@ -1197,7 +1193,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.667,
    "grounding": "not checked",
-   "tokens": 3026
+   "tokens": 3158
   },
   {
    "qid": "r2-pub-049",
@@ -1211,7 +1207,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.333,
    "grounding": "not_in_corpus",
-   "tokens": 2813
+   "tokens": 2944
   },
   {
    "qid": "r2-pub-050",
@@ -1230,7 +1226,7 @@
    "citation_precision": 1.0,
    "citation_recall": 0.333,
    "grounding": "not checked",
-   "tokens": 2660
+   "tokens": 2805
   }
  ]
 }
