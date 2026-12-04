@@ -276,7 +276,9 @@ Evidence policy (sources can disagree or change over time):
   (blogs, fan posts, volunteer or spectator notes, tourism sites, automated emails).
 - A later publication does not override a signed decision; a record that repeats older data does not supersede it.
   For "as of" questions use what was effective at that time; state the effective time when the evidence gives one.
-- Registrations or entries are not starters or competitors.
+- Registrations or entries are not starters or competitors. When the evidence gives only a closely related figure
+  (qualified, registered or entered instead of competed), give that figure, say exactly what it counts, and mark the
+  asked figure not stated (status partial), never not_in_corpus.
 - Missing evidence is not a negative fact: no record means not established, not that it did not happen.
 - State what was provisional, superseded, disputed or never confirmed, and by which source."""
 
@@ -481,9 +483,25 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
         history.append((f"time cutoff read from the question: as of {as_of} (pass as_of to source_records)", False))
     plan_given = False
     calls_done: dict[str, int] = {}
+    # a question that names one event and several Games: every edition of that event, read once in code, so no
+    # Games named in the question is missed by year-by-year searches
+    ev_link = (link.data or {}).get("events") or []
+    if len((link.data or {}).get("years") or []) >= 2 and ev_link:
+        title = str(ev_link[0].get("title", ""))
+        info = tb.event_index().get(ev_link[0].get("event_id", ""), {})
+        if " – " in title and info:
+            kw = {"event": title.split(" – ")[-1], "sport": info.get("sport", ""),
+                  "season": "Winter" if " Winter " in title else "Summer"}
+            obs = tb.participation_by_edition(**kw)
+            if obs.found:
+                h.observe("auto_search", "participation_by_edition", kw, obs, "every edition of the named event")
+                calls_done["participation_by_edition" + json.dumps(kw, sort_keys=True, ensure_ascii=False)] = 2
+                history.append((f"step 2 participation_by_edition({json.dumps(kw, ensure_ascii=False)}) [automatic: "
+                                f"every edition of the event the question names] -> {obs.summary[:OBS_CHARS]}", True))
     used: set[str] = set()
     last_family, last_found, rejections, nic_pushbacks, auto_searched = "link", True, 0, 0, False
     writer_used = False
+    status_pushed = False
     max_rejections = 2
     for step in range(max_steps):
         remaining = max_steps - step
@@ -566,6 +584,12 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
                                     {"answer": ans, "citations": cites}, h.res.grounding, g.ok, 0.0))
             h._trace(tool="evidence_evaluator", tigergraph=False, ok=g.ok, ms=0.0)
             gap = completeness_gap(h, ans, cites, question)
+            if g.ok and not gap and not status_pushed and remaining > 1:
+                note = status_gap(h, ans, cites)
+                if note:   # one push-back only: never counted as a rejection, never withholds an answer
+                    status_pushed = True
+                    history.append((f"step {len(history) + 1} evidence_evaluator: STATUS MISSING: {note}", False))
+                    continue
             if g.ok and gap and rejections < max_rejections and remaining > 1:
                 rejections += 1
                 history.append((f"step {len(history) + 1} evidence_evaluator: INCOMPLETE answer: {gap}", False))
@@ -613,6 +637,17 @@ def run_agentic(tb: Toolbox, qid: str, question: str, max_steps: int | None = No
             history.append((f"step {len(history) + 1} graph_rag_search({json.dumps(kw, ensure_ascii=False)}) "
                             f"[automatic: the exact phrase was not found; search 1-3 word names, not sentences] -> "
                             f"{o.summary[:OBS_CHARS_TOOL['graph_rag_search']]}", True))
+        if action == "text_search" and obs.found and "source_records" not in used and isinstance(obs.data, list) \
+                and any(str(x.get("doc_id", "")) in tb.record_ids() for x in obs.data):
+            # the phrase was found in a dated source record: read it as a record (source, time, tier, flags) together
+            # with every other record about its event, so a blog or a headline is never weighed on its own
+            kw = {"query": question, "as_of": as_of}
+            o = tb.source_records(**kw)
+            h.observe("auto_search", "source_records", kw, o, "a text hit is a source record: read its event's records")
+            used.add("source_records")
+            history.append((f"step {len(history) + 1} source_records({json.dumps(kw, ensure_ascii=False)}) [automatic: "
+                            f"a text hit is a dated source record] -> {o.summary[:OBS_CHARS_TOOL['source_records']]}",
+                            True))
         follow = scoped_follow_up(tb, question, action, obs)
         if follow:   # a rare name found in 1-3 articles: the passages of those articles closest to the question
             h.observe("scoped_similarity", "scoped_similarity", follow[0], follow[1], "passages near the question "
@@ -703,6 +738,26 @@ def auto_search_plan(question: str, used: set[str]) -> list[tuple[str, dict]]:
     return plan[:6]
 
 
+NOT_FINAL_ITEM = re.compile(r"provisional wording|\bPROVISIONAL\b|\bunverified\b|could not be verified|"
+                            r"\bunconfirmed\b|\bdraft\b|\bprojected\b|\bestimate[ds]?\b", re.I)
+NOT_FINAL_ANSWER = re.compile(r"provisional|preliminary|unofficial|unconfirmed|unverified|not (?:yet )?(?:a )?"
+                              r"(?:final|official|confirmed|verified|certified|measured)|draft|superseded|replaced|"
+                              r"overturned|corrected|estimate|projected|claim", re.I)
+
+
+def status_gap(h: Harness, ans: str, cites: list[str]) -> str:
+    """An answer that cites evidence marked provisional, draft, unverified or estimated must say so in the answer
+    itself (the evidence policy asks for the status; this checks it in code). Returns the request, or ''."""
+    flagged = [h.ledger[str(c).strip("[]")] for c in cites if str(c).strip("[]") in h.ledger
+               and NOT_FINAL_ITEM.search(h.ledger[str(c).strip("[]")].text)]
+    if not flagged or NOT_FINAL_ANSWER.search(ans or ""):
+        return ""
+    names = ", ".join(sorted({e.title[:60] for e in flagged})[:3])
+    return (f"the answer cites evidence that is provisional, draft, unverified or an estimate ({names}) but does not "
+            f"say so. State in the answer which facts are provisional / unverified / superseded and what the final "
+            f"or official record says (with its time), or why nothing is confirmed.")
+
+
 def completeness_gap(h: Harness, ans: str, cites: list[str], question: str = "") -> str:
     """When the answer cites a full table from a tool (every edition of an event, every repeat winner), every row
     must appear in the answer. Returns what is left out, or ''. When the question itself names the years it asks
@@ -712,6 +767,14 @@ def completeness_gap(h: Harness, ans: str, cites: list[str], question: str = "")
         c = str(c).strip("[]")
         if c in h.required:
             what, items = h.required[c]
+            if what == "editions":
+                # a year the table does not have must not get a value in the answer (no winner from memory)
+                for m in re.finditer(r"\b((?:19|20)\d\d)\b[^;\n]{0,4}?[:\-–(]\s*([^;\n]{0,60})", ans):
+                    y, rest = m.group(1), m.group(2)
+                    if y not in items and re.search(r"[A-Z][a-z]", rest) and \
+                            not re.search(r"\b(not|no|none|absent|missing|unknown|without)\b", rest, re.I):
+                        return (f"the cited table [{c}] has no {y} edition, yet the answer gives a value for {y}. "
+                                f"The corpus does not record it: say that {y} is not in the corpus.")
             if what == "editions" and len(asked_years) >= 2:
                 items = [x for x in items if x in asked_years]
             left = [x for x in items if not grounding._contains(ans, x)]

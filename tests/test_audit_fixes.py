@@ -38,3 +38,33 @@ def test_distinctive_event_name_without_sport():
                                      {"event": "Women's 25 metre pistol", "sport": "Shooting", "venue": ""})
     assert not crossgames.mentions_event("Women's individual: pause",
                                          {"event": "Women's individual", "sport": "Archery", "venue": ""})
+
+
+def test_year_missing_from_edition_table_cannot_get_a_winner():
+    from agr.pipelines import completeness_gap
+    h = Harness("t", "agentic", "q")
+    h.required["E1"] = ("editions", ["1992", "2028"])
+    bad = "1992: Park Jang-soon; 2000: Buvaisar Saitiev; 2028: Heitor Figueiredo."
+    ok = "1992: Park Jang-soon; 2000: Not in corpus; 2028: Heitor Figueiredo."
+    q = "at the Games of 1992, 2000, 2028?"
+    assert "no 2000 edition" in completeness_gap(h, bad, ["E1"], q)
+    assert completeness_gap(h, ok, ["E1"], q) == ""
+
+
+def test_status_must_be_stated_for_provisional_evidence():
+    from agr.pipelines import status_gap
+    h = Harness("t", "agentic", "q")
+    h.ledger["E1"] = Evidence("E1", "source", "S1", "Scoreboard", "provisional wording (capture); 3 A. Bouchardy")
+    assert status_gap(h, "Bouchardy was third.", ["E1"])
+    assert status_gap(h, "Bouchardy was third on the provisional display.", ["E1"]) == ""
+    h.ledger["E2"] = Evidence("E2", "source", "S2", "Jury", "signed result: 3 S. Asante-Mensah")
+    assert status_gap(h, "Asante-Mensah was third.", ["E2"]) == ""
+
+
+def test_total_of_computed_term_lengths_is_supported():
+    from agr import grounding as G
+    ev = [Evidence("E1", "graph", "D", "t", "A: Governor, 1977 to 1985; length: 8.0 years (computed from the dates)"),
+          Evidence("E2", "graph", "D", "t", "A: office not named, 1993 to 2001; length: 8.0 years (computed from the dates)")]
+    assert G.check("A served 16 years in total.", ev, "q").ok
+    assert not G.check("A served 17 years in total.", ev, "q").ok
+

@@ -386,12 +386,27 @@ class Toolbox:
         if n_conf or n_chg:
             summ += (f"\nVERSIONS: {n_conf} conflicting statement(s), {n_chg} result-change statement(s) in the article; "
                      f"call fact_history('{event_id}') to see them")
+        evs = [x]
+        if (e.get("competitors") in (None, -1)) or (e.get("nations") in (None, -1)):
+            # the infobox gives no competitor / nation count: the article's own sentences about participants
+            # ("48 athletes qualified ...") are read so the agent can report what the corpus does say
+            d = self.tg.query("doc_chunks", {"doc_id": event_id, "max_idx": 3})
+            sents = []
+            for c in d[1]["chunks"] if len(d) > 1 else []:
+                for s_ in re.split(r"(?<=[.!?])\s+", c["attributes"]["text"]):
+                    if re.search(r"\b\d+\b[^.]{0,40}\b(athletes|competitors|nations|countries|entrants|"
+                                 r"participants|teams|qualif\w*|entered|competed)\b", s_, re.I) and len(s_) < 400:
+                        sents.append(" ".join(s_.split()))
+            if sents:
+                y = self._ev("chunk", event_id, " ".join(dict.fromkeys(sents))[:1200])
+                evs.append(y)
+                summ += f"\n[{y.id}] COUNT NOT IN THE INFOBOX; the article says: {y.text}"
         conf = [{"official": f"{e.get('competitors')}/{e.get('nations')}", "text": c["sentence"],
                  "text_value": c["claim_value"]} for c in claims
                 if c["kind"] == "count_statement" and c["status"].startswith("conflicts")]
         chg = [{"text": c["sentence"]} for c in claims
                if c["kind"] in ("original_result", "disqualification", "medal_reallocated", "doping_retest")]
-        return Observation("event_profile", summ, [x], True, {**e, **meta, "n_conflicts": n_conf, "n_changes": n_chg,
+        return Observation("event_profile", summ, evs, True, {**e, **meta, "n_conflicts": n_conf, "n_changes": n_chg,
                                                               "conflict_claims": conf, "change_claims": chg},
                            (time.time() - t0) * 1000)
 
@@ -628,6 +643,15 @@ class Toolbox:
             ev.append(e)
             lines.append(f"[{e.id}] {x['id']} | {x['title']} | {text[:900]}")
         return ev, lines
+
+    @lru_cache(maxsize=1)
+    def _record_ids(self) -> frozenset:
+        p = ROOT / "build" / "records.json"
+        return frozenset(r["id"] for r in json.loads(p.read_text(encoding="utf-8"))) if p.exists() else frozenset()
+
+    def record_ids(self) -> frozenset:
+        """Document ids of the dated source records."""
+        return self._record_ids()
 
     @lru_cache(maxsize=1)
     def _event_index(self) -> dict:
@@ -870,9 +894,13 @@ class Toolbox:
         predecessor and successor; or every holder of an office (office='governor of wyoming'). prev_term / next_term
         link to the term of the same office held by the predecessor / successor when that person has an article."""
         t0 = time.time()
+        office_like = norm(re.sub(r"^\s*\d+(st|nd|rd|th)\s+", "", office or ""))
+        # with a person, filter offices in code so a term whose infobox names no office is kept (it may be that office)
         r = self.tg.query("office_succession", {"person_norm": norm(name),
-                                                "office_like": norm(re.sub(r"^\s*\d+(st|nd|rd|th)\s+", "", office or ""))})
+                                                "office_like": "" if name else office_like})
         terms = sorted((_attrs(v) for v in r[0]["terms"]), key=lambda x: (x.get("start_year", 0), x.get("id", "")))
+        if name and office_like:
+            terms = [x for x in terms if not x.get("office") or office_like in norm(str(x.get("office", "")))] or terms
         for x in terms:
             x["years"] = term_years(x.get("term_start", ""), x.get("term_end", ""))
         ev, lines = [], []
