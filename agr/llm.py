@@ -53,6 +53,11 @@ _KEYS = _gemini_keys()
 # a call that is still running after 20 s usually hangs until any limit (in the final runs: 25 of 307 calls hung to the
 # old 45 s limit, and only 8 calls took longer than 20 s and still succeeded).
 LLM_TIMEOUT_S = float(os.getenv("LLM_TIMEOUT_S", "20"))
+# Thinking models (Gemini 3.x and later): LLM_THINKING_LEVEL (minimal | low | medium | high) is sent as
+# generationConfig.thinkingConfig.thinkingLevel; unset = the model's default. Thinking tokens count against
+# maxOutputTokens, so LLM_MAX_OUT_EXTRA tokens are added to every call's output limit (0 = the limits in the code).
+THINKING_LEVEL = os.getenv("LLM_THINKING_LEVEL", "").strip().lower()
+MAX_OUT_EXTRA = int(os.getenv("LLM_MAX_OUT_EXTRA", "0"))
 STALL_REST_S = float(os.getenv("LLM_STALL_REST_S", "30"))   # how long a key that hung rests before it is used again
 
 
@@ -164,6 +169,8 @@ class LLMResult:
     key: int = 0          # which configured key served the call (1-based index, never the key itself)
     attempts: int = 1     # requests made, including retries
     total_ms: float = 0.0 # wall time including retries and back-off
+    thinking_tokens: int = 0  # part of output_tokens spent on thinking (Gemini thoughtsTokenCount)
+    finish: str = ""      # provider finish reason when it is not a normal stop (e.g. MAX_TOKENS)
 
     def json(self) -> dict:
         d = self._json()
@@ -189,7 +196,9 @@ class LLMResult:
 # ----------------------------------------------------------------------------- providers
 def _gemini(prompt, system, model, json_mode, temperature, max_out, key=0):
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": temperature, "maxOutputTokens": max_out, "seed": SEED}}
+            "generationConfig": {"temperature": temperature, "maxOutputTokens": max_out + MAX_OUT_EXTRA, "seed": SEED}}
+    if THINKING_LEVEL:
+        body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": THINKING_LEVEL}
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
     if json_mode:
@@ -203,8 +212,10 @@ def _gemini(prompt, system, model, json_mode, temperature, max_out, key=0):
     um = data.get("usageMetadata", {})
     cand = (data.get("candidates") or [{}])[0]
     text = "".join(p.get("text", "") for p in cand.get("content", {}).get("parts", []) if not p.get("thought"))
+    finish = cand.get("finishReason", "")
     return "ok", (text, um.get("promptTokenCount", 0),
-                  um.get("candidatesTokenCount", 0) + um.get("thoughtsTokenCount", 0))
+                  um.get("candidatesTokenCount", 0) + um.get("thoughtsTokenCount", 0),
+                  um.get("thoughtsTokenCount", 0), "" if finish in ("", "STOP") else finish)
 
 
 def _anthropic(prompt, system, model, json_mode, temperature, max_out, key=0):
@@ -262,9 +273,11 @@ def generate(prompt: str, system: str | None = None, model: str | None = None, j
         if status == "ok":
             ms = (time.time() - t0) * 1000
             POOL.report(key, ms)
-            text, tin, tout = out
+            text, tin, tout, *extra = out
+            think, finish = (extra + [0, ""])[:2]
             return LLMResult(text=text, input_tokens=tin, output_tokens=tout, ms=ms, model=model, key=key + 1,
-                             attempts=attempt + 1, total_ms=(time.time() - t_start) * 1000)
+                             attempts=attempt + 1, total_ms=(time.time() - t_start) * 1000,
+                             thinking_tokens=think, finish=finish)
         last = out
         if status == "daily":          # this key is spent for the day: the next call goes to another key
             POOL.spent(key)

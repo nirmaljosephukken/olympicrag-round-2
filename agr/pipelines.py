@@ -175,7 +175,9 @@ class Harness:
     def log_llm_step(self, agent: str, action: str, r, reasoning: str = "", args: dict | None = None):
         self._trace(tool="llm_" + agent, tigergraph=False, decision=action, input_tokens=r.input_tokens,
                     output_tokens=r.output_tokens, ms=round(getattr(r, "total_ms", 0) or r.ms, 1),
-                    llm_ms=round(r.ms, 1), llm_key=getattr(r, "key", 0), attempts=getattr(r, "attempts", 1))
+                    llm_ms=round(r.ms, 1), llm_key=getattr(r, "key", 0), attempts=getattr(r, "attempts", 1),
+                    **({"thinking_tokens": r.thinking_tokens} if getattr(r, "thinking_tokens", 0) else {}),
+                    **({"finish": r.finish} if getattr(r, "finish", "") else {}))
         self.res.steps.append(Step(len(self.res.steps) + 1, agent, action, args or {}, r.text[:600], True,
                                    round(r.ms, 1), r.input_tokens, r.output_tokens, 0, reasoning))
 
